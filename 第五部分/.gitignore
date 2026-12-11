@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# 工具
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 运行产物
+*.log
+saves/
+*.spec.bak
+# 测试残留（Windows 沙箱下有时删不掉，别让它们进仓库）
+tmp*/
+
+# IDE
+.vscode/
+.idea/
+
+# 本地参考材料（原附件、远程仓库对照和检查截图）
+materials/
+
+# 系统
+Thumbs.db
+desktop.ini
