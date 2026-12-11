@@ -149,28 +149,15 @@ def _place_civs(g: Game, civ_count: int, ai_strength: str, rng: Rng) -> None:
     candidates = [t for t in g.tiles.values()
                   if t.kind == "planet" and t.owner is None
                   and t.planet_type in HOMEWORLD_POOL]
-    if not candidates:
-        return
-
-    # **最远点采样**：每次挑"离已有母星最远"的那颗。
-    # 早先按 shuffle 顺序贪心，座位 1 常被夹在两个文明中间，
-    # 30 局对照里它胜率只有 10%（座位 0/2 各 36%）——不是 AI 弱，是起点坑。
     rng.shuffle(candidates)
-    homes: list[Tile] = [candidates.pop()]
 
-    while len(homes) < civ_count and candidates:
-        def clearance(t: Tile) -> int:
-            return min(dist(t.q, t.r, h.q, h.r) for h in homes)
-
-        best = max(candidates, key=clearance)
-        if clearance(best) < 6:            # 地图太小，放不下更多了
+    homes: list[Tile] = []
+    for t in candidates:
+        if len(homes) >= civ_count:
             break
-        homes.append(best)
-        candidates.remove(best)
-
-    # 把文明**随机分配**到这些出生点：几何位置本身有优劣（边缘位更安全），
-    # 打乱之后这份优势会在不同种子里平均掉，而不是固定送给最后一个座位。
-    rng.shuffle(homes)
+        # 母星之间至少隔 6 格，避免开局贴脸
+        if all(dist(t.q, t.r, h.q, h.r) >= 6 for h in homes):
+            homes.append(t)
 
     # 地图太小放不下那么多，就按实际能放的数量开局
     civ_count = len(homes)
