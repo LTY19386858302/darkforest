@@ -25,7 +25,15 @@ _AI = {
     "warship_energy": 110.0,   # 攒到这么多钱就造战舰
     "attack_ratio": 1.35,      # 战力比达到这个倍数才主动进攻
     "expand_radius": 40,       # 找殖民目标的范围（要能跨星系）
+    "escalate_turn": 70,       # 从这回合起进入"决战期"
+    "escalate_ratio": 0.9,     # 决战期的进攻门槛（不再要求 1.35 倍优势）
 }
+
+def _ratio(c: Civ, g: Game) -> float:
+    """进攻门槛：前期保守、后期压上，避免两强对峙拖到回合上限。"""
+    if g.turn >= _AI["escalate_turn"]:
+        return _AI["escalate_ratio"]
+    return _AI["attack_ratio"]
 
 
 def ai_turn(g: Game, c: Civ, *, player_id: int = 0) -> list[GameEvent]:
@@ -70,7 +78,7 @@ def _maybe_build(g: Game, c: Civ) -> list[GameEvent]:
         _spawn(g, c, "probe", home)
 
     # 战舰：按回合数逐步扩军，别把钱囤成死钱
-    want_warships = 1 + g.turn // 40
+    want_warships = 1 + g.turn // 40 + (2 if g.turn >= _AI["escalate_turn"] else 0)
     if len(warships) < want_warships and c.energy >= UNIT_TYPES["ship1"].cost:
         c.energy -= UNIT_TYPES["ship1"].cost
         _spawn(g, c, "ship1", home)
@@ -137,7 +145,7 @@ def _do_warship(g: Game, c: Civ, u: Unit) -> list[GameEvent]:
     # 1) 相邻敌人先打
     for enemy in _enemies_near(g, c, u, radius=1):
         if (c.aggression >= 0.45
-                and combat.power(u) >= combat.power(enemy) * _AI["attack_ratio"]):
+                and combat.power(u) >= combat.power(enemy) * _ratio(c, g)):
             return combat.attack_unit(g, u, enemy)
 
     # 2) 相邻敌地块试着拆

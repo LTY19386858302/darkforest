@@ -69,7 +69,7 @@ class GameResult:
 
 # ============================================================ 跑一局
 def play_one(size: str, ai: str, pace: str, seed: int,
-             max_turns: int) -> GameResult:
+             max_turns: int, player_ai: bool = False) -> GameResult:
     """跑一局无头对局，返回统计。
 
     这里刻意**不捕获异常**：如果某局崩了，说明规则层有 bug，
@@ -89,6 +89,11 @@ def play_one(size: str, ai: str, pace: str, seed: int,
         if g.over:
             break
         bus.emit_many(api.next_turn(g, player_id=0))
+        # 玩家位也交给 AI：否则座位 0 永远挂机，座位胜率没法横向比
+        if player_ai:
+            me = g.player()
+            if me is not None and me.alive and not g.over:
+                bus.emit_many(api.ai_turn(g, me, player_id=0))
         for c in g.civs:
             peak_tiles[c.id] = max(peak_tiles[c.id], len(g.tiles_of(c.id)))
             peak_units[c.id] = max(peak_units[c.id], len(g.units_of(c.id)))
@@ -235,6 +240,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--pace", default="normal", choices=sorted(PACE_RATES))
     p.add_argument("--seed0", type=int, default=1000, help="起始种子（默认 1000）")
     p.add_argument("--out", type=Path, default=None, help="写出 CSV 的路径")
+    p.add_argument("--player-ai", action="store_true",
+                   help="玩家位也交给 AI（座位公平性对比用）")
     p.add_argument("--json", action="store_true", help="额外打印 JSON 摘要")
     return p
 
@@ -248,7 +255,8 @@ def main(argv: list[str] | None = None) -> int:
     results: list[GameResult] = []
     for i in range(args.games):
         seed = args.seed0 + i
-        results.append(play_one(args.size, args.ai, args.pace, seed, args.turns))
+        results.append(play_one(args.size, args.ai, args.pace, seed, args.turns,
+                                player_ai=args.player_ai))
 
     summary = summarize(results)
     print_report(summary, args)
