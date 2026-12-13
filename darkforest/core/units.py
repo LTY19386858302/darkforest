@@ -172,6 +172,16 @@ def move_unit_to(g: Game, u: Unit, q: int, r: int) -> list[GameEvent]:
     u.sleeping = False
     ev.append(GameEvent.log(
         f"{_label(u)} 移动到 {t.q},{t.r}（消耗 {cost} 点移动力）。", LOG_EVT, u.civ_id))
+
+    # 方舟开到星图最外圈 = 驶出边缘、点燃引擎 → 曲率航行胜利
+    if u.type == "ark" and dist(u.q, u.r, 0, 0) >= g.map_r - 1:
+        g.arks_launched += 1
+        if u in g.units:
+            g.units.remove(u)
+        _c = g.civ(u.civ_id)
+        ev.append(GameEvent.log(
+            f"{_c.name if _c else '某文明'} 的星舰方舟驶出了星图边缘，引擎点火。",
+            LOG_GOOD, u.civ_id))
     return ev
 
 

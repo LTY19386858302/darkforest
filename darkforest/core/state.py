@@ -60,6 +60,7 @@ class Tile:
     fracture_born: int = 0
     fracture_life: int = 0
     fracture_used: bool = False
+    antenna_used: bool = False            # 该天线的广播是否已用过（末日档判定用）
     prog: dict[str, int] = field(default_factory=dict)   # 建造进度，键 "b:xxx" / "u:xxx"
     paid: dict[str, bool] = field(default_factory=dict)
     rushed: dict[str, bool] = field(default_factory=dict)

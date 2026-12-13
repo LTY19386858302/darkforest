@@ -50,6 +50,8 @@ def do_broadcast(g: Game, src_gid: int, tgt_gid: int) -> list[GameEvent]:
             LOG_BAD, civ.id)]
 
     civ.energy -= BROADCAST_COST
+    if star is not None and "antenna" in star.buildings:
+        star.antenna_used = True          # 末日档要“几座天线都用过”
     target = g.galaxies[tgt_gid]
     ev = [GameEvent.log(
         f"【广播】{civ.name} 向 {target.name} 方向发出了引力波信号"

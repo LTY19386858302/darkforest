@@ -88,7 +88,9 @@ def check_victory(g: Game, player_id: int = 0) -> list[GameEvent]:
     need = ANTENNA_WIN + (1 if g.doom else 0)
     antennas = [t for t in g.tiles.values()
                 if t.owner == player.id and "antenna" in t.buildings]
-    if ("swordsman" in player.civics_done and len(antennas) >= need):
+    all_used = all(t.antenna_used for t in antennas) if antennas else False
+    doom_ok = (not g.doom) or (len(antennas) >= need and all_used)
+    if ("swordsman" in player.civics_done and len(antennas) >= need and doom_ok):
         g.over = True
         g.won = True
         ev.append(GameEvent.gameover(

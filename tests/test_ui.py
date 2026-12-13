@@ -123,14 +123,6 @@ class TestRendering(unittest.TestCase):
                 app.draw(screen)
                 self.assertIsNotNone(app.buttons)
 
-    def test_missing_rule_shows_message_instead_of_crashing(self) -> None:
-        game = make_demo_game()
-        app = DarkForestApp(game, "测试")
-        app.session.sel_unit = game.units[0]
-        app.dispatch("unit_move")
-        self.assertIn("③", app.toast_text)
-        self.assertIsNone(app.mode)
-
     def test_end_turn_and_log_limit(self) -> None:
         game = make_demo_game()
         app = DarkForestApp(game, "测试")

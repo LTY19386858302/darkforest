@@ -509,14 +509,20 @@ def validate_world(g: Game) -> list[str]:
             problems.append(f"星系 {gal.id} 的恒星 galaxy_id 是 {star.galaxy_id}")
 
         planets = planets_of(g, gal.id)
-        # 只有世界生成器造的图才按 4~6 颗要求；demo 那种小图不套这条
-        if g.size_key in MAP_SIZES and not (
-                PLANETS_MIN <= len(planets) <= PLANETS_MAX):
+        # 打过的局里行星会被摧毁（ruined），这时不能拿「开局标准」去要求它。
+        # 所以这里只对「一颗都没毁」的全新世界做数量与宜居性检查。
+        all_planets = [t for t in g.tiles.values()
+                       if t.galaxy_id == gal.id and t.kind == "planet"]
+        played = any(t.ruined for t in all_planets)
+        if not played:
+            # 只有世界生成器造的图才按 4~6 颗要求；demo 那种小图不套这条
+            if g.size_key in MAP_SIZES and not (
+                    PLANETS_MIN <= len(planets) <= PLANETS_MAX):
                 problems.append(
                     f"星系 {gal.id}（{gal.name}）有 {len(planets)} 颗行星，"
                     f"应该在 {PLANETS_MIN}~{PLANETS_MAX} 之间")
-        if not any(p.planet_type in HABITABLE for p in planets):
-            problems.append(f"星系 {gal.id}（{gal.name}）没有能住人的行星，开局会卡死")
+            if not any(p.planet_type in HABITABLE for p in planets):
+                problems.append(f"星系 {gal.id}（{gal.name}）没有能住人的行星，开局会卡死")
 
     # ---- 文明 ----
     civ_ids = [c.id for c in g.civs]
@@ -532,8 +538,9 @@ def validate_world(g: Game) -> list[str]:
     for civ in g.civs:
         if civ.home_gal not in gal_ids:
             problems.append(f"文明 {civ.id}（{civ.name}）的老家 {civ.home_gal} 不存在")
-        if not g.tiles_of(civ.id):
-            problems.append(f"文明 {civ.id}（{civ.name}）一块地都没有")
+        # 打过的局里可能丢光地块，只要还有舰队就还活着（原版：靠殖民船续命）
+        if civ.alive and not g.tiles_of(civ.id) and not g.units_of(civ.id):
+            problems.append(f"文明 {civ.id}（{civ.name}）既没地块也没舰队，状态不一致")
 
     # ---- 单位 ----
     unit_ids = [u.id for u in g.units]

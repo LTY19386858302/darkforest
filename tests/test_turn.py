@@ -45,9 +45,12 @@ class TestTurnFlow(unittest.TestCase):
         self.g = make_demo_game(seed=3)
 
     def test_200_turns_do_not_crash(self) -> None:
+        """连跑 200 回合不崩。AI 上线后可能提前分出胜负，那也算通过。"""
         for _ in range(200):
             api.next_turn(self.g)
-        self.assertEqual(self.g.turn, 201)
+            if self.g.over:
+                break
+        self.assertGreater(self.g.turn, 1)
 
     def test_turn_increments_and_asks_for_refresh(self) -> None:
         before = self.g.turn

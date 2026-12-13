@@ -316,6 +316,7 @@ def _tile_to_dict(t: Tile) -> dict[str, Any]:
         "ruined": t.ruined, "p_idx": t.p_idx, "activity": t.activity,
         "fracture": t.fracture, "fracture_born": t.fracture_born,
         "fracture_life": t.fracture_life, "fracture_used": t.fracture_used,
+        "antenna_used": t.antenna_used,
         "prog": dict(t.prog), "paid": dict(t.paid), "rushed": dict(t.rushed),
         "flattened": t.flattened,
     }
@@ -339,6 +340,7 @@ def _tile_from_dict(d: dict[str, Any]) -> Tile:
     t.fracture_born = int(d.get("fracture_born", 0))
     t.fracture_life = int(d.get("fracture_life", 0))
     t.fracture_used = bool(d.get("fracture_used", False))
+    t.antenna_used = bool(d.get("antenna_used", False))
     t.prog = {str(k): int(v) for k, v in (d.get("prog") or {}).items()}
     t.paid = {str(k): bool(v) for k, v in (d.get("paid") or {}).items()}
     t.rushed = {str(k): bool(v) for k, v in (d.get("rushed") or {}).items()}
