@@ -63,7 +63,9 @@ def cmd_smoke() -> int:
     from .core.demo import demo_events, make_demo_game
     from .core.events import EventBus
     from .core.hex import dist, iter_map_cells, map_cell_count, pixel, pixel_to_hex
+    from .core.rules import UNIT_TYPES
     from .core.save import dumps
+    from .core.state import Income
 
     steps: list[tuple[str, bool, str]] = []
 
@@ -131,13 +133,22 @@ def cmd_smoke() -> int:
     check("存→读→再存 文本完全一致", text1 == text2,
           f"{len(text1)} 字节")
 
-    # 5) ③ 仍然应该是"占位"，② 不该顺手把那部分也写了
+    # 5) ③ 规则层：产出算得出来、移动力铺得开、战力公式对得上
     try:
-        api.civ_income(g, g.civs[0])
-    except NotImplementedError as e:
-        check("③ 仍是契约占位", "③" in str(e), str(e)[:36])
-    else:
-        check("③ 仍是契约占位", False, "居然没抛异常")
+        inc = api.civ_income(g, g.civs[0])
+        check("③ 产出算得出来", isinstance(inc, Income) and inc.prod >= 0,
+              f"prod={inc.prod:.0f} sci={inc.sci:.0f} cul={inc.cul:.0f}")
+    except Exception:
+        traceback.print_exc()
+        check("③ 产出算得出来", False, "抛异常了")
+
+    probe = g.units[0]
+    reach = api.reach_map(g, probe)
+    check("③ 移动力铺得开", bool(reach), f"{len(reach)} 格可达")
+    stat = UNIT_TYPES[probe.type]
+    want = stat.combat * (0.3 + 0.7 * probe.hp / 100.0)
+    check("③ 战力公式对得上", abs(api.power(probe) - want) < 1e-9,
+          f"{api.power(probe):.2f}")
 
     for name in ("civ_income", "ai_turn", "snapshot_for"):
         fn = getattr(api, name)
@@ -177,7 +188,7 @@ def cmd_headless(turns: int, size: str, seed: int) -> int:
 
     skipped = skipped_hooks()
     if skipped:
-        print(f"  [提示] 有 {len(skipped)} 个 ③/④ 的步骤还没实现，本回合被跳过：")
+        print(f"  [提示] 有 {len(skipped)} 个 ④/⑥ 的步骤还没实现，本回合被跳过：")
         # 按"第N步"里的数字排序，读起来才跟回合流程一个顺序
         def step_no(step: str) -> int:
             digits = "".join(ch for ch in step.split(" ")[0] if ch.isdigit())
@@ -185,7 +196,7 @@ def cmd_headless(turns: int, size: str, seed: int) -> int:
 
         for step, times in sorted(skipped.items(), key=lambda kv: step_no(kv[0])):
             print(f"         - {step} ×{times}")
-        print("  → 这些归 ③/④。② 的流程本身是完整的。")
+        print("  → 这些归 ④/⑥。② 的流程和 ③ 的规则本身是完整的。")
 
     player = g.player()
     if player is not None:

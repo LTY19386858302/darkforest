@@ -6,6 +6,9 @@
 ② 交付后，``start_game`` / ``next_turn`` / ``to_json`` / ``from_json`` /
 ``validate_world`` 已经**不再是占位**，所以它们从下面的 stub 名单里移出去了；
 反过来新增了一条 :meth:`test_core02_is_implemented` 盯着它们别再退化成占位。
+
+③ 交付后同理：26 个规则函数全部实现，stub 名单只剩 ④ 的 2 个 + ⑥ 的 1 个，
+并由 :meth:`test_core03_is_implemented` 逐个调一遍，防止谁把它们改回占位。
 """
 
 from __future__ import annotations
@@ -35,31 +38,176 @@ class TestContract(unittest.TestCase):
             self.assertTrue(hasattr(api, name), f"api 缺少 {name}")
             self.assertIn(name, api.__all__, f"__all__ 缺少 {name}")
 
-    def test_stubs_raise_with_owner(self) -> None:
+    def test_remaining_stubs_raise_with_owner(self) -> None:
+        """④ 和 ⑥ 还没开工，它们必须继续抛带 owner 的 NotImplementedError。"""
         from darkforest.core.demo import make_demo_game
 
         g = make_demo_game()
         c = g.civs[0]
-        u = g.units[0]
-        t = g.tiles[(0, 0)]
 
         calls = {
-            "civ_income": lambda: api.civ_income(g, c),
-            "power": lambda: api.power(u),
-            "reach_map": lambda: api.reach_map(g, u),
-            "tile_defense": lambda: api.tile_defense(g, t),
-            "attitude_of": lambda: api.attitude_of(g, c),
             "ai_turn": lambda: api.ai_turn(g, c),
+            "steward_turn": lambda: api.steward_turn(g, c),
             "snapshot_for": lambda: api.snapshot_for(g, 0),
-            # ② 补进契约的 4 个：③ 还没写，所以现在仍是占位
-            "random_event": lambda: api.random_event(g),
-            "auto_goto": lambda: api.auto_goto(g),
         }
         for name, call in calls.items():
             with self.subTest(name=name):
                 with self.assertRaises(NotImplementedError) as ctx:
                     call()
                 self.assertIn("docs/01", str(ctx.exception))
+
+    def test_core03_is_implemented(self) -> None:
+        """③ 的 26 个函数不能再抛 NotImplementedError，且返回值类型对得上。
+
+        每个函数喂一局**新的** demo 世界——这里多数函数会改状态，
+        共用一局后面就会看到被别人动过的棋盘，测出假红。
+        """
+        from darkforest.core.demo import make_demo_game
+        from darkforest.core.state import Income
+
+        def fresh():
+            return make_demo_game()
+
+        def income():
+            g = fresh()
+            return api.civ_income(g, g.civs[0])
+
+        def process_civ():
+            g = fresh()
+            return api.process_civ_turn(g, g.civs[0])
+
+        def build_turn_count():
+            g = fresh()
+            return api.build_turns(g, g.tiles[(1, 0)], "unit", 3, "ship1")
+
+        def begin():
+            g = fresh()
+            return api.begin_build(g, g.tiles[(1, 0)], "unit", "ship1")
+
+        def with_flags():
+            g = fresh()
+            return api.build_with(g, g.tiles[(1, 0)], "unit", "ship1", rush=True)
+
+        def complete():
+            g = fresh()
+            return api.complete_build(g, g.tiles[(1, 0)])
+
+        def reach():
+            g = fresh()
+            return api.reach_map(g, g.units[0])
+
+        def move():
+            g = fresh()
+            return api.move_unit_to(g, g.units[0], 2, 0)
+
+        def colonize():
+            g = fresh()
+            return api.colonize(g, g.units[0])
+
+        def power():
+            g = fresh()
+            return api.power(g.units[0])
+
+        def duel():
+            g = fresh()
+            return api.attack_unit(g, g.units[0], g.units[2])
+
+        def hit_tile():
+            g = fresh()
+            return api.attack_tile(g, g.units[0], g.tiles[(1, 0)])
+
+        def tdef():
+            g = fresh()
+            return api.tile_defense(g, g.tiles[(1, 0)])
+
+        def capture():
+            g = fresh()
+            return api.capture_tile(g, g.civs[0].id, g.tiles[(1, 0)])
+
+        def war():
+            g = fresh()
+            return api.declare_war(g, g.civs[0], g.civs[1])
+
+        def peace():
+            g = fresh()
+            return api.make_peace(g, g.civs[0], g.civs[1])
+
+        def attitude():
+            g = fresh()
+            return api.attitude_of(g, g.civs[1])
+
+        def broadcast():
+            g = fresh()
+            return api.do_broadcast(g, g.galaxies[0].id, g.galaxies[1].id)
+
+        def strikes():
+            g = fresh()
+            return api.process_strikes(g)
+
+        def fog():
+            g = fresh()
+            api.compute_fog(g, 0)
+            return g.visible
+
+        def eliminate():
+            g = fresh()
+            return api.check_elimination(g)
+
+        def victory():
+            g = fresh()
+            return api.check_victory(g, 0)
+
+        def spawn():
+            g = fresh()
+            return api.spawn_fractures(g)
+
+        def fractures():
+            g = fresh()
+            return api.process_fractures(g)
+
+        def event():
+            g = fresh()
+            return api.random_event(g)
+
+        def goto():
+            g = fresh()
+            return api.auto_goto(g)
+
+        calls = {
+            "civ_income": (income, Income),
+            "process_civ_turn": (process_civ, list),
+            "build_turns": (build_turn_count, int),
+            "begin_build": (begin, list),
+            "build_with": (with_flags, list),
+            "complete_build": (complete, list),
+            "reach_map": (reach, set),
+            "move_unit_to": (move, list),
+            "colonize": (colonize, list),
+            "power": (power, float),
+            "attack_unit": (duel, list),
+            "attack_tile": (hit_tile, list),
+            "tile_defense": (tdef, float),
+            "capture_tile": (capture, list),
+            "declare_war": (war, list),
+            "make_peace": (peace, list),
+            "attitude_of": (attitude, float),
+            "do_broadcast": (broadcast, list),
+            "process_strikes": (strikes, list),
+            "compute_fog": (fog, set),
+            "check_elimination": (eliminate, list),
+            "check_victory": (victory, list),
+            "spawn_fractures": (spawn, list),
+            "process_fractures": (fractures, list),
+            "random_event": (event, list),
+            "auto_goto": (goto, list),
+        }
+        for name, (call, want) in calls.items():
+            with self.subTest(name=name):
+                try:
+                    got = call()
+                except NotImplementedError as exc:      # pragma: no cover
+                    self.fail(f"api.{name} 还是占位：{exc}")
+                self.assertIsInstance(got, want, f"api.{name} 返回值类型不对")
 
     def test_core02_is_implemented(self) -> None:
         """② 的 5 个函数不能再抛 NotImplementedError。"""

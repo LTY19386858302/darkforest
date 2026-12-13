@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import unittest
@@ -60,13 +61,17 @@ class TestCliInProcess(unittest.TestCase):
         self.assertIn("失败 0 张", out)
 
     def test_unknown_map_size_rejected(self) -> None:
-        with self.assertRaises(SystemExit) as ctx, contextlib.redirect_stderr(io.StringIO()):
+        with self.assertRaises(SystemExit) as ctx, \
+                contextlib.redirect_stderr(io.StringIO()):
             main(["--size", "galactic"])
         self.assertNotEqual(ctx.exception.code, 0)
 
 
 class TestCliSubprocess(unittest.TestCase):
     def test_module_entry(self) -> None:
+        # 子进程在 Windows 上默认用系统代码页（GBK）写 stdout，中文会变成 "???"，
+        # 这里强制 UTF-8，否则 CI 上这条断言必红。
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
         proc = subprocess.run(
             [sys.executable, "-m", "darkforest", "--smoke"],
             cwd=str(ROOT),
@@ -75,10 +80,12 @@ class TestCliSubprocess(unittest.TestCase):
             encoding="utf-8",
             errors="replace",
             timeout=120,
+            env=env,
         )
         if proc.stdout is None:
             self.skipTest("当前沙箱不允许捕获子进程输出；CI 里会单独跑这条命令")
         self.assertEqual(proc.returncode, 0, proc.stdout + (proc.stderr or ""))
+        self.assertIn("25/25", proc.stdout)
         self.assertIn("项通过", proc.stdout)
 
 
