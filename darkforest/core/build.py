@@ -74,7 +74,7 @@ def build_turns(g: Game, t: Tile, kind: str, base: int, key: str) -> int:
     """建造所需回合数（含船坞 / 快速 / 曲率三个修正）。"""
     turns = max(1, int(base))
 
-    if kind == "unit" and "dock" in t.buildings:
+    if kind == "unit" and "orbitdock" in t.buildings:
         turns = max(1, turns - 1)               # 轨道船坞：造船 −1
 
     k = item_key(kind, key)
@@ -107,13 +107,14 @@ def build_with(g: Game, t: Tile, kind: str, key: str,
             f"{item_name(t.queue.kind, t.queue.key)} 还没造完，一次只能造一个。",
             LOG_WARN, civ.id)]
     if kind == "building":
-        if t.kind != "planet":
+        bdef = BUILDINGS.get(key)
+        want_star = bool(getattr(bdef, "on_star", False))
+        if want_star and t.kind != "star":
+            return [GameEvent.log("这个建筑只能建在恒星上。", LOG_BAD, civ.id)]
+        if not want_star and t.kind != "planet":
             return [GameEvent.log("建筑只能盖在行星上。", LOG_BAD, civ.id)]
         if key in t.buildings:
             return [GameEvent.log(f"{item_name(kind, key)} 已经建过了。", LOG_WARN, civ.id)]
-        if key == "capital" and any("capital" in x.buildings
-                                   for x in g.tiles_of(civ.id)):
-            return [GameEvent.log("一个文明只能有一座行政中心。", LOG_WARN, civ.id)]
         if key not in BUILDINGS:
             return [GameEvent.log(f"没有叫 {key} 的建筑。", LOG_BAD, civ.id)]
     elif key not in UNIT_TYPES:

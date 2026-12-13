@@ -113,7 +113,7 @@ def attack_unit(g: Game, a: Unit, d: Unit) -> list[GameEvent]:
 
 # ====================================================================== 攻城
 def tile_defense(g: Game, t: Tile) -> float:
-    """地块防御力 = 基础 10 + 建筑 + 驻军 + 文明修正。恒星额外 +10。"""
+    """地块防御力 = 基础 10 + 建筑 + 驻军 + 文明修正。恒星额外 +5。"""
     df = 10.0
     for bid in t.buildings:
         b = BUILDINGS.get(bid)
@@ -123,7 +123,7 @@ def tile_defense(g: Game, t: Tile) -> float:
         if u.q == t.q and u.r == t.r and not u.derelict:
             df += effective_power(g, u) * GARRISON_WEIGHT
     if t.kind == "star":
-        df += 10.0
+        df += 5.0
     civ = g.civ(t.owner) if t.owner is not None else None
     if civ is not None:
         df += civ_mods(g, civ).get("defense", 0.0)
@@ -228,11 +228,11 @@ def _fire_eureka(g: Game, civ_id: int, tag: str) -> list[GameEvent]:
     key = f"{tag}:interplanetary"
     if key in civ.eureka_fired:
         return []
-    tech = TECHS.get("interplanetary")
-    if tech is None or "interplanetary" in civ.researched:
+    tech = TECHS.get("ship1")
+    if tech is None or "ship1" in civ.researched:
         return []
     civ.eureka_fired.add(key)
-    civ.tech_prog["interplanetary"] = civ.tech_prog.get("interplanetary", 0.0) + 30.0
+    civ.tech_prog["ship1"] = civ.tech_prog.get("ship1", 0.0) + 30.0
     return [GameEvent.log(
         "【尤里卡】首次交火带来了行星际航行的灵感（+30 科研进度）。", LOG_GOOD, civ_id)]
 

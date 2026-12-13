@@ -88,8 +88,7 @@ def check_victory(g: Game, player_id: int = 0) -> list[GameEvent]:
     need = ANTENNA_WIN + (1 if g.doom else 0)
     antennas = [t for t in g.tiles.values()
                 if t.owner == player.id and "antenna" in t.buildings]
-    if ("swordholder" in player.researched
-            and len(antennas) >= need):
+    if ("swordsman" in player.civics_done and len(antennas) >= need):
         g.over = True
         g.won = True
         ev.append(GameEvent.gameover(
@@ -120,8 +119,8 @@ def victory_progress(g: Game, player_id: int = 0) -> dict[str, object]:
         "swordholder": {
             "antennas": len(antennas),
             "need": need,
-            "tech": "swordholder" in player.researched,
-            "done": "swordholder" in player.researched and len(antennas) >= need,
+            "tech": "swordsman" in player.civics_done,
+            "done": "swordsman" in player.civics_done and len(antennas) >= need,
         },
         "curvature": {"launched": g.arks_launched, "done": g.arks_launched > 0},
     }

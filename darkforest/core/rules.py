@@ -230,81 +230,32 @@ class Building:
     turns: int
     req: str | None = None
     mods: dict[str, float] = field(default_factory=dict)
+    on_star: bool = False               # 只能建在恒星上（原版 antenna/dyson）
     desc: str = ""
 
 
 #: 17 项科技，分 4 层（3 / 5 / 5 / 4）。
 #: 数值口径：一层 40–60、二层 90–120、三层 170–220、四层 300–400 科研点。
 TECHS: dict[str, Tech] = {t.id: t for t in (
-    # ---- 第 1 层：起飞 ----
-    Tech("basics", "基础科学", 1, 40,
-         buildings=("factory",),
-         mods={"sci_mult": 0.05},
-         note="一切的地基：先把工厂和基础科研网铺开"),
-    Tech("materials", "材料工程", 1, 50,
-         buildings=("defense",),
-         mods={"defense": 4},
-         note="装甲与结构，防御工事的前置"),
-    Tech("interplanetary", "行星际航行", 1, 60,
-         buildings=("mine",),
-         mods={"vision": 1},
-         note="第一次离开母星；尤里卡可由首战触发"),
-
-    # ---- 第 2 层：扩张 ----
-    Tech("fusion", "受控核聚变", 2, 100, reqs=("basics",),
-         mods={"prod_mult": 0.15},
-         note="能源产出 +15%"),
-    Tech("deepspace", "深空探测", 2, 95, reqs=("interplanetary",),
-         mods={"vision": 1},
-         note="视野 +1，看得更远才敢走得更远"),
-    Tech("quantum", "量子通信", 2, 90, reqs=("basics",),
-         buildings=("lab",),
-         mods={"sci_mult": 0.15},
-         note="科研 +15%，解锁实验室"),
-    Tech("gravwave", "引力波天线", 2, 120, reqs=("quantum",),
-         buildings=("antenna",),
-         note="执剑人胜利的硬件前提"),
-    Tech("warship", "战舰工程", 2, 110, reqs=("materials",),
-         units=("ship2",),
-         mods={"combat_mult": 0.05},
-         note="解锁恒星级战舰"),
-
-    # ---- 第 3 层：质变 ----
-    Tech("curvature", "曲率驱动", 3, 180, reqs=("fusion", "warship"),
-         mods={"moves": 1},
-         note="允许改装曲率引擎（移动力 ×1.5），并被打击时可逃逸"),
-    Tech("sophon", "智子工程", 3, 200, reqs=("quantum", "deepspace"),
-         units=("sophon",),
-         note="智子不可被锁定，是最便宜的侦察手段"),
-    Tech("droplet", "水滴工程", 3, 220, reqs=("warship", "materials"),
-         units=("droplet",),
-         mods={"combat_mult": 0.1},
-         note="强互作用力探测器，正面几乎无敌"),
-    Tech("bunker", "掩体计划", 3, 170, reqs=("materials",),
-         buildings=("bunker",),
-         mods={"defense": 8},
-         note="把城市搬进巨行星背面"),
-    Tech("thoughseal", "思想钢印", 3, 190, reqs=("quantum",),
-         buildings=("academy",),
-         mods={"combat_mult": 0.1},
-         note="战力 +10%，解锁军事学院"),
-
-    # ---- 第 4 层：终局 ----
-    Tech("lightbullet", "光粒武器", 4, 300, reqs=("curvature", "gravwave"),
-         units=("lightbullet",),
-         note="一次性打击，只能瞄准恒星"),
-    Tech("blackdomain", "黑域", 4, 320, reqs=("curvature", "bunker"),
-         mods={"defense": 10},
-         note="把星系改成低光速区，免疫一切外部打击"),
-    Tech("dualvector", "二向箔", 4, 400, reqs=("lightbullet", "droplet"),
-         units=("dualvector",),
-         note="半径 2 格全部压平，敌我不分"),
-    Tech("swordholder", "执剑人", 4, 340, reqs=("gravwave", "thoughseal"),
-         note="握住开关的人；配合天线达成执剑人胜利"),
+    Tech("elevator", "太空电梯", 0, 35, reqs=()),
+    Tech("probe", "深空探测", 0, 35, reqs=()),
+    Tech("fusion", "可控核聚变", 0, 35, reqs=()),
+    Tech("metallurgy", "材料科学", 0, 40, reqs=()),
+    Tech("hibernation", "冬眠技术", 1, 80, reqs=("elevator",)),
+    Tech("sophon", "智子工程", 1, 90, reqs=("probe",)),
+    Tech("ship1", "行星际航行", 1, 90, reqs=("probe", "fusion")),
+    Tech("orbital", "轨道工业", 1, 100, reqs=("fusion", "metallurgy")),
+    Tech("gravwave", "引力波通信", 2, 140, reqs=("sophon",)),
+    Tech("bunker", "掩体工程", 2, 120, reqs=("ship1",)),
+    Tech("ship2", "恒星际航行", 2, 200, reqs=("ship1", "orbital")),
+    Tech("curvature", "曲率驱动", 3, 300, reqs=("ship2", "gravwave")),
+    Tech("droplet", "强相互作用力材料", 3, 180, reqs=("ship2",)),
+    Tech("dyson", "戴森球", 3, 300, reqs=("orbital", "ship2")),
+    Tech("blackdomain", "黑域技术", 4, 400, reqs=("curvature",)),
+    Tech("dualvector", "二向箔", 4, 600, reqs=("curvature", "dyson")),
+    Tech("lightbullet", "光粒打击", 4, 450, reqs=("dyson", "gravwave")),
 )}
 
-
-#: 7 项市政，分 4 层（2 / 2 / 2 / 1）。用文化点解锁，解锁的是政策。
 CIVICS: dict[str, Civic] = {c.id: c for c in (
     Civic("tribe", "部落联盟", 1, 25, policy="planned",
           note="最早的共同体，计划经济是唯一选择"),
@@ -354,36 +305,21 @@ POLICIES: dict[str, Policy] = {p.id: p for p in (
 
 #: 14 项建筑。``turns`` 是基础建造回合数（还要过 build_turns 的修正）。
 BUILDINGS: dict[str, Building] = {b.id: b for b in (
-    Building("research", "研究站", 40, 2, mods={"sci": 3},
-             desc="科研 +3，最划算的第一座建筑"),
-    Building("factory", "工厂", 50, 2, req="basics", mods={"prod": 2},
-             desc="能源 +2"),
-    Building("farm", "生态农场", 45, 2, mods={"pop_cap": 2},
-             desc="人口上限 +2"),
-    Building("culture", "文化中心", 55, 2, mods={"cul": 2},
-             desc="文化 +2"),
-    Building("capital", "行政中心", 80, 3, mods={"prod": 1, "sci": 1, "cul": 1},
-             desc="三样各 +1，首都专用"),
-    Building("mine", "采矿站", 60, 3, req="interplanetary", mods={"prod": 3},
-             desc="能源 +3"),
-    Building("dock", "轨道船坞", 90, 3, mods={"dock": 1},
-             desc="在这颗行星造船少 1 回合"),
-    Building("defense", "防御炮台", 70, 3, req="materials", mods={"defense": 12},
-             desc="防御 +12"),
-    Building("shield", "行星护盾", 130, 4, req="bunker", mods={"defense": 18},
-             desc="防御 +18"),
-    Building("bunker", "掩体", 100, 4, req="bunker", mods={"defense": 10, "pop_cap": 1},
-             desc="防御 +10，人口上限 +1"),
-    Building("lab", "实验室", 120, 4, req="quantum", mods={"sci": 5},
-             desc="科研 +5"),
-    Building("academy", "军事学院", 110, 4, req="thoughseal", mods={"combat_mult": 0.10},
-             desc="本文明战力 +10%"),
-    Building("antenna", "引力波天线", 150, 5, req="gravwave", mods={"antenna": 1},
-             desc="执剑人胜利的核心；末日档要 3 座"),
-    Building("monument", "纪念碑", 95, 4, mods={"cul": 3},
-             desc="文化 +3"),
+    Building("monument", "纪念碑", 60, 3, req=None, mods={"cul": 3}, on_star=False, desc="文化 +3"),
+    Building("museum", "博物馆", 140, 4, req="hibernation", mods={"cul": 6}, on_star=False, desc="文化 +6"),
+    Building("genebank", "冬眠基因库", 90, 3, req="hibernation", mods={"cul": 2, "pop_cap": 2}, on_star=False, desc="文化+2，容量+2"),
+    Building("industry", "工业基地", 50, 3, req=None, mods={"prod": 3}, on_star=False, desc="能源 +3"),
+    Building("forge", "材料精炼厂", 70, 3, req="metallurgy", mods={"prod": 4}, on_star=False, desc="能源 +4"),
+    Building("fusion", "聚变电站", 90, 3, req="fusion", mods={"prod": 6}, on_star=False, desc="能源 +6"),
+    Building("elevator", "太空电梯", 80, 3, req="elevator", mods={"prod": 2, "pop_cap": 2}, on_star=False, desc="能源+2，容量+2"),
+    Building("massdriver", "质量投射器", 150, 4, req="ship2", mods={"prod": 8}, on_star=False, desc="能源 +8"),
+    Building("lab", "研究站", 50, 3, req=None, mods={"sci": 3}, on_star=False, desc="科研 +3"),
+    Building("computronium", "智子矩阵", 120, 4, req="sophon", mods={"sci": 5}, on_star=False, desc="科研 +5"),
+    Building("orbitdock", "轨道船坞", 140, 4, req="orbital", mods={"prod": 1}, on_star=False, desc="能源+1，本行星造舰 -1回合"),
+    Building("bunker", "掩体", 120, 3, req="bunker", mods={"defense": 20}, on_star=False, desc="防御 +20"),
+    Building("antenna", "引力波天线", 300, 5, req="gravwave", mods={"deter": 50}, on_star=True, desc="威慑+50，解锁广播"),
+    Building("dyson", "戴森球", 600, 8, req="dyson", mods={"prod": 100}, on_star=True, desc="能源 +100"),
 )}
-
 
 # ---------------------------------------------------------------- ③ 的数值常量
 #: 广播一次花多少能源。

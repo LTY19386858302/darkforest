@@ -79,7 +79,7 @@ class TestIncome(DemoCase):
     def test_ai_research_rate_shows_up_in_progress(self) -> None:
         """三体的科研倍率 1.15 不进"产出"，而是乘在**进度**上（产出是面板数字）。"""
         self.assertEqual(api.civ_income(self.g, self.ai).sci, 3.0)
-        self.ai.researching = "basics"
+        self.ai.researching = "probe"
         api.process_civ_turn(self.g, self.ai)
         gain = self.ai.sci
         self.assertAlmostEqual(gain, 3.0 * self.ai.tech_rate)
@@ -94,11 +94,6 @@ class TestIncome(DemoCase):
         self.assertAlmostEqual(inc.prod, 4.0)
         self.assertAlmostEqual(inc.sci, 3.0)
 
-    def test_tech_bonus_applies(self) -> None:
-        """「基础科学」给 +5% 科研：6 × 1.05。"""
-        self.p.researched.add("basics")
-        self.assertAlmostEqual(api.civ_income(self.g, self.p).sci, 6.0 * 1.05)
-
     def test_policy_applies_and_can_hurt(self) -> None:
         """「计划经济」+15% 能源、−5% 科研——政策不是白拿的。"""
         self.p.researched.add("tribe")           # 先解锁政策位
@@ -110,7 +105,7 @@ class TestIncome(DemoCase):
 
     def test_buildings_add_flat_output(self) -> None:
         """研究实验室 +3 科研，写在格子上，拆掉就没了。"""
-        self.g.tiles[HOME_TERRAN].buildings.append("research")
+        self.g.tiles[HOME_TERRAN].buildings.append("lab")
         self.assertAlmostEqual(api.civ_income(self.g, self.p).sci, 9.0)
 
     def test_ruined_and_flattened_planets_pay_nothing(self) -> None:
@@ -122,7 +117,7 @@ class TestIncome(DemoCase):
     def test_pop_cap_reads_planet_type_and_farm(self) -> None:
         t = self.g.tiles[HOME_TERRAN]
         self.assertEqual(pop_cap(self.g, t), PLANET_TYPES["terran"].cap)
-        t.buildings.append("farm")
+        t.buildings.append("genebank")
         self.assertEqual(pop_cap(self.g, t), PLANET_TYPES["terran"].cap + 2)
 
     def test_pop_grows_every_six_turns(self) -> None:
@@ -173,11 +168,11 @@ class TestIncome(DemoCase):
 
     def test_tech_progress_accumulates_then_unlocks(self) -> None:
         """科研够数就解锁，并把余量存进银行，不许浪费。"""
-        tech = TECHS["basics"]
-        self.p.researching = "basics"
-        self.p.tech_prog["basics"] = tech.cost - 1.0
+        tech = TECHS["probe"]
+        self.p.researching = "probe"
+        self.p.tech_prog["probe"] = tech.cost - 1.0
         api.process_civ_turn(self.g, self.p)
-        self.assertIn("basics", self.p.researched)
+        self.assertIn("probe", self.p.researched)
         self.assertGreaterEqual(self.p.sci_bank, 0.0)
 
     def test_tile_label(self) -> None:
@@ -195,7 +190,7 @@ class TestBuild(DemoCase):
         t = self.g.tiles[HOME_TERRAN]
         self.assertEqual(api.build_turns(self.g, t, "unit", 3, "ship1"), 3)
 
-        t.buildings.append("dock")
+        t.buildings.append("orbitdock")
         self.assertEqual(api.build_turns(self.g, t, "unit", 3, "ship1"), 2)
 
         t.rushed["u:ship1"] = True
@@ -232,7 +227,7 @@ class TestBuild(DemoCase):
         for (dock, rush, curv), by_base in table.items():
             for base, want in by_base.items():
                 with self.subTest(dock=dock, rush=rush, curv=curv, base=base):
-                    t.buildings = ["dock"] if dock else []
+                    t.buildings = ["orbitdock"] if dock else []
                     t.rushed = {"u:ship1": True} if rush else {}
                     t.queue = QueueItem(kind="unit", key="ship1", curvature=curv)
                     self.assertEqual(
@@ -241,9 +236,9 @@ class TestBuild(DemoCase):
     def test_build_gate_blocks_unknown_tech(self) -> None:
         """没研究「材料科学」就盖不了防御工事：一条日志，队列不许动。"""
         t = self.g.tiles[HOME_TERRAN]
-        api.begin_build(self.g, t, "building", "defense")
+        api.begin_build(self.g, t, "building", "bunker")
         self.assertIsNone(t.queue)
-        self.assertNotIn("materials", self.p.researched)
+        self.assertNotIn("bunker", self.p.researched)
 
     def test_begin_build_pays_and_completes(self) -> None:
         """付费 → 排队 → 逐回合推进 → 船真的下水。"""
@@ -262,45 +257,38 @@ class TestBuild(DemoCase):
 
     def test_one_queue_per_tile(self) -> None:
         t = self.g.tiles[HOME_TERRAN]
-        api.begin_build(self.g, t, "building", "farm")
+        api.begin_build(self.g, t, "building", "industry")
         before = self.p.energy
-        api.begin_build(self.g, t, "building", "research")
+        api.begin_build(self.g, t, "building", "lab")
         self.assertAlmostEqual(self.p.energy, before)     # 第二单没扣钱
-        self.assertEqual(t.queue.key, "farm")
+        self.assertEqual(t.queue.key, "industry")
 
     def test_rush_costs_three_times(self) -> None:
-        """快速建造：研究实验室 40 → 120，正好是开场能源。"""
+        """快速建造：造价 ×3（原版 50 → 150，所以先把能源补足）。"""
         t = self.g.tiles[HOME_TERRAN]
-        base = BUILDINGS["research"].cost
-        api.build_with(self.g, t, "building", "research", rush=True)
-        self.assertAlmostEqual(self.p.energy, 120.0 - base * 3)
+        self.p.energy = 500.0
+        base = BUILDINGS["lab"].cost
+        api.build_with(self.g, t, "building", "lab", rush=True)
+        self.assertAlmostEqual(self.p.energy, 500.0 - base * 3)
         self.assertIsNotNone(t.queue)
 
     def test_rush_refused_when_too_expensive(self) -> None:
         """钱不够就该一分不扣，不是扣成负数。"""
         t = self.g.tiles[HOME_TERRAN]
-        api.build_with(self.g, t, "building", "farm", rush=True)
+        api.build_with(self.g, t, "building", "industry", rush=True)
         self.assertAlmostEqual(self.p.energy, 120.0)
         self.assertIsNone(t.queue)
 
     def test_building_requires_planet(self) -> None:
         star = self.g.tiles[HOME_STAR]
-        api.begin_build(self.g, star, "building", "research")
+        api.begin_build(self.g, star, "building", "lab")
         self.assertIsNone(star.queue)
 
     def test_no_duplicate_building(self) -> None:
         t = self.g.tiles[HOME_TERRAN]
-        t.buildings.append("farm")
-        api.begin_build(self.g, t, "building", "farm")
+        t.buildings.append("industry")
+        api.begin_build(self.g, t, "building", "industry")
         self.assertIsNone(t.queue)
-
-    def test_only_one_capital_per_civ(self) -> None:
-        """行政中心是首都专属，一个文明只能有一座。"""
-        self.g.tiles[HOME_OCEAN].buildings.append("capital")
-        t = self.g.tiles[HOME_TERRAN]
-        api.begin_build(self.g, t, "building", "capital")
-        self.assertIsNone(t.queue)
-
 
 # ====================================================================== 单位
 class TestUnits(DemoCase):
@@ -464,15 +452,15 @@ class TestCombat(DemoCase):
         self.assertAlmostEqual(double[1], 15.0, delta=3.0)
 
     def test_tile_defense_baseline(self) -> None:
-        """裸恒星 = 10 基础 + 10 恒星加成。"""
-        self.assertAlmostEqual(api.tile_defense(self.g, self.g.tiles[HOME_STAR]), 20.0)
+        """裸恒星 = 10 基础 + 5 恒星加成。"""
+        self.assertAlmostEqual(api.tile_defense(self.g, self.g.tiles[HOME_STAR]), 15.0)
 
     def test_tile_defense_counts_buildings(self) -> None:
         t = self.g.tiles[HOME_TERRAN]
         base = api.tile_defense(self.g, t)
-        t.buildings.append("defense")
+        t.buildings.append("bunker")
         self.assertAlmostEqual(api.tile_defense(self.g, t),
-                              base + BUILDINGS["defense"].mods["defense"])
+                              base + BUILDINGS["bunker"].mods["defense"])
 
     def test_capture_flips_owner_and_halves_pop(self) -> None:
         t = self.g.tiles[AI_TERRAN]
@@ -680,7 +668,7 @@ class TestVictory(DemoCase):
 
     def test_swordholder_win(self) -> None:
         """执剑人：研究 + 天线建够就赢。"""
-        self.p.researched.add("swordholder")
+        self.p.civics_done.add("swordsman")
         need = ANTENNA_WIN + (1 if self.g.doom else 0)
         for t in list(self.g.tiles_of(PLAYER))[:need]:
             t.buildings.append("antenna")
@@ -699,14 +687,14 @@ class TestIntegrationWithCore02(DemoCase):
     def test_queue_and_buildings_survive_save(self) -> None:
         """③ 往地块上写的东西，存档一个都不能丢。"""
         t = self.g.tiles[HOME_TERRAN]
-        t.buildings.append("farm")
-        api.begin_build(self.g, t, "building", "research")
+        t.buildings.append("industry")
+        api.begin_build(self.g, t, "building", "lab")
         text = api.to_json(self.g)
         back = api.from_json(text)
         t2 = back.tiles[HOME_TERRAN]
-        self.assertIn("farm", t2.buildings)
+        self.assertIn("industry", t2.buildings)
         self.assertIsNotNone(t2.queue)
-        self.assertEqual(t2.queue.key, "research")
+        self.assertEqual(t2.queue.key, "lab")
 
     def test_a_few_turns_keep_world_valid(self) -> None:
         """真世界里连推 30 回合，③ 的操作不能把世界改坏。"""
