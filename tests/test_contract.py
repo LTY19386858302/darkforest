@@ -39,14 +39,16 @@ class TestContract(unittest.TestCase):
             self.assertIn(name, api.__all__, f"__all__ 缺少 {name}")
 
     def test_remaining_stubs_raise_with_owner(self) -> None:
-        """④ 和 ⑥ 还没开工，它们必须继续抛带 owner 的 NotImplementedError。"""
+        """还没开工的接口必须继续抛带 owner 的 NotImplementedError。
+
+        ai_turn 已经接上 ④ 的实现，所以从这里移走了。
+        """
         from darkforest.core.demo import make_demo_game
 
         g = make_demo_game()
         c = g.civs[0]
 
         calls = {
-            "ai_turn": lambda: api.ai_turn(g, c),
             "steward_turn": lambda: api.steward_turn(g, c),
             "snapshot_for": lambda: api.snapshot_for(g, 0),
         }

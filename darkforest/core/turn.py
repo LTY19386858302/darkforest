@@ -86,6 +86,8 @@ def next_turn(g: Game, *, player_id: int = 0,
             continue
         if c.human and not c.ai_managed:
             continue
+        # AI 也要先结算经济（产出 / 建造 / 科研），否则它们永远不发育
+        _absorb(bus, g, _call("第4步 process_civ_turn(AI)", api.process_civ_turn, g, c))
         _absorb(bus, g, _call("第4步 ai_turn", api.ai_turn, g, c, player_id=player_id))
 
     # ---- ⑤ 联机里的远端真人：这回合不动部队，但经济照算 ----

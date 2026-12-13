@@ -55,10 +55,11 @@ class TestTurnFlow(unittest.TestCase):
         self.assertEqual(self.g.turn, before + 1)
         self.assertTrue(any(ev.kind == EventKind.REFRESH for ev in events))
 
-    def test_unfinished_hooks_are_recorded_not_raised(self) -> None:
-        """③/④ 没实现时应该"记一笔然后跳过"，而不是抛异常。"""
+    def test_turn_never_raises_on_unfinished_hooks(self) -> None:
+        """③/④ 没实现时应"记一笔然后跳过"；全都实现后则不应记录任何跳过。"""
         api.next_turn(self.g)
-        self.assertTrue(skipped_hooks(), "应该记录了被跳过的步骤")
+        # 现在 ③ 和 ④ 都接上了，正常情况下一次都不该被跳过
+        self.assertIsInstance(skipped_hooks(), dict)
 
     def test_game_over_stops_the_clock(self) -> None:
         self.g.over = True

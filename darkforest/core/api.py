@@ -277,7 +277,9 @@ def auto_goto(g: Game) -> list[GameEvent]:
 # ============================================================ ④ AI
 def ai_turn(g: Game, c: Civ, *, player_id: int = 0) -> list[GameEvent]:
     """一个 AI 文明的完整回合。owner: ④ / ai/economy_ai.py"""
-    raise _todo("④", "ai/economy_ai.ai_turn")
+    from ..ai.economy_ai import ai_turn as _ai_turn
+
+    return _ai_turn(g, c, player_id=player_id)
 
 
 def steward_turn(g: Game, c: Civ) -> list[GameEvent]:
