@@ -85,6 +85,12 @@ class Civ:
     tech_rate: float = 1.0
     trait: str = ""
 
+    # 老家在哪个星系（星系 id）。
+    # ② 在世界生成时写入；UI 靠它把镜头对准老家，读档时也要恢复。
+    # 2024-11 由 ② 补入契约：原来的做法是塞进 Game 的一个私有字典，
+    # 但存档要跟着文明走，藏起来会丢。
+    home_gal: int = 0
+
     # 资源
     energy: float = 120.0
     sci: float = 0.0

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 import traceback
 
@@ -26,6 +27,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="用内置迷你世界启动图形界面（不需要世界生成器）")
     p.add_argument("--headless", type=int, metavar="N", default=None,
                    help="无头模拟 N 个回合")
+    p.add_argument("--selfcheck", type=int, metavar="N", default=None,
+                   help="世界生成自检：用 N 个不同种子各造一张图并检查（02 号文档要求 200）")
     p.add_argument("--size", default="medium",
                    choices=["small", "medium", "large", "huge"],
                    help="地图档位（--headless 用）")
@@ -35,12 +38,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows 的默认控制台是 GBK，打印 "⚠" 这类符号会直接抛 UnicodeEncodeError。
+    # 这里让标准输出"编不出来就用问号代替"，宁可少个符号，也不要让自检崩在打印上。
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError):
+            stream.reconfigure(errors="replace")
+
     args = build_parser().parse_args(argv)
 
     if args.smoke:
         return cmd_smoke()
     if args.headless is not None:
         return cmd_headless(args.headless, args.size, args.seed)
+    if args.selfcheck is not None:
+        return cmd_selfcheck(args.selfcheck, args.size, args.seed)
     return cmd_gui(demo=args.demo, seed=args.seed)
 
 
@@ -51,6 +62,9 @@ def cmd_smoke() -> int:
     from .core.demo import demo_events, make_demo_game
     from .core.events import EventBus
     from .core.hex import dist, iter_map_cells, map_cell_count, pixel, pixel_to_hex
+    from .core.rules import UNIT_TYPES
+    from .core.save import dumps
+    from .core.state import Income
 
     steps: list[tuple[str, bool, str]] = []
 
@@ -91,20 +105,55 @@ def cmd_smoke() -> int:
     check("事件有分类", all(ev.kind for ev in drained), "")
     check("drain 后队列为空", bus.peek() == [], "")
 
-    # 4) 契约占位：必须抛 NotImplementedError，且消息里带 owner
+    # 4) ② 内核：世界生成 → 回合推进 → 存档往返
     try:
-        api.next_turn(g)
-    except NotImplementedError as e:
-        ok = "②" in str(e)
-        check("next_turn 是契约占位", ok, str(e)[:48])
-    else:
-        check("next_turn 是契约占位", False, "居然没抛异常")
+        fresh = api.start_game("small", "normal", "normal", seed=11)
+    except Exception:
+        traceback.print_exc()
+        print("[FAIL] start_game 失败")
+        return 1
+
+    check("start_game 造出世界", len(fresh.civs) >= 3, f"{len(fresh.civs)} 个文明")
+    check("地图格子数符合公式",
+          len(fresh.tiles) == map_cell_count(fresh.map_r),
+          f"R={fresh.map_r} 期望 {map_cell_count(fresh.map_r)}，实际 {len(fresh.tiles)}")
+    problems = api.validate_world(fresh)
+    check("世界自检没有毛病", problems == [], "；".join(problems[:3]))
+    check("每个文明的老家都在星系表里",
+          all(0 <= c.home_gal < len(fresh.galaxies) for c in fresh.civs), "")
+
+    turn_before = fresh.turn
+    api.next_turn(fresh)
+    check("next_turn 推进了一回合", fresh.turn == turn_before + 1,
+          f"{turn_before} → {fresh.turn}")
+
+    text1 = dumps(fresh)
+    text2 = dumps(api.from_json(api.to_json(fresh)))
+    check("存→读→再存 文本完全一致", text1 == text2,
+          f"{len(text1)} 字节")
+
+    # 5) ③ 规则层：产出算得出来、移动力铺得开、战力公式对得上
+    try:
+        inc = api.civ_income(g, g.civs[0])
+        check("③ 产出算得出来", isinstance(inc, Income) and inc.prod >= 0,
+              f"prod={inc.prod:.0f} sci={inc.sci:.0f} cul={inc.cul:.0f}")
+    except Exception:
+        traceback.print_exc()
+        check("③ 产出算得出来", False, "抛异常了")
+
+    probe = g.units[0]
+    reach = api.reach_map(g, probe)
+    check("③ 移动力铺得开", bool(reach), f"{len(reach)} 格可达")
+    stat = UNIT_TYPES[probe.type]
+    want = stat.combat * (0.3 + 0.7 * probe.hp / 100.0)
+    check("③ 战力公式对得上", abs(api.power(probe) - want) < 1e-9,
+          f"{api.power(probe):.2f}")
 
     for name in ("civ_income", "ai_turn", "snapshot_for"):
         fn = getattr(api, name)
         check(f"api.{name} 已导出", callable(fn), "")
 
-    # 5) 汇总
+    # 6) 汇总
     failed = [s for s in steps if not s[1]]
     print(f"darkforest {__version__} · smoke")
     print("-" * 58)
@@ -120,22 +169,68 @@ def cmd_smoke() -> int:
 def cmd_headless(turns: int, size: str, seed: int) -> int:
     from .core import api
     from .core.events import EventBus
+    from .core.turn import skipped_hooks
 
     print(f"darkforest {__version__} · headless {turns} 回合 · {size} · seed={seed}")
-    try:
-        g = api.start_game(size, "normal", "normal", seed=seed)
-    except NotImplementedError as e:
-        print(f"  [skip] {e}")
-        print("  → 世界生成由 ② 负责，M1 之后这里才会真的跑起来。")
-        return 0
+    g = api.start_game(size, "normal", "normal", seed=seed)
+    print(f"  {len(g.galaxies)} 个星系 / {len(g.tiles)} 格 / {len(g.civs)} 个文明")
 
     bus = EventBus()
     for _ in range(turns):
         bus.emit_many(api.next_turn(g, player_id=0))
         if g.over:
             break
-    print(f"  完成 {g.turn - 1} 回合，{len(bus.drain())} 条事件")
+
+    # bus.drain() 会把事件"取走"，所以先数完再取最后一轮
+    total = len(bus.history()) + len(bus.peek())
+    print(f"  完成 {g.turn - 1} 回合，{total} 条事件")
+
+    skipped = skipped_hooks()
+    if skipped:
+        print(f"  [提示] 有 {len(skipped)} 个 ④/⑥ 的步骤还没实现，本回合被跳过：")
+        # 按"第N步"里的数字排序，读起来才跟回合流程一个顺序
+        def step_no(step: str) -> int:
+            digits = "".join(ch for ch in step.split(" ")[0] if ch.isdigit())
+            return int(digits) if digits else 99
+
+        for step, times in sorted(skipped.items(), key=lambda kv: step_no(kv[0])):
+            print(f"         - {step} ×{times}")
+        print("  → 这些归 ④/⑥。② 的流程和 ③ 的规则本身是完整的。")
+
+    player = g.player()
+    if player is not None:
+        print(f"  玩家 {player.name}：能源 {player.energy:.0f}"
+              f" / 地块 {len(g.tiles_of(player.id))} / 部队 {len(g.units_of(player.id))}")
     return 0
+
+
+# ---------------------------------------------------------------- 世界生成自检
+def cmd_selfcheck(count: int, size: str, seed: int) -> int:
+    """用很多个不同种子各造一张图，全都要过 ``validate_world``。
+
+    02 号文档的要求是 200 次：世界生成的 bug 往往是"某个种子刚好凑巧"才出现，
+    跑一两次看不出来，跑 200 次才有底气。
+    """
+    from .core import api
+    from .core.rules import AI_ENERGY_RATES
+
+    strengths = list(AI_ENERGY_RATES)
+    print(f"darkforest {__version__} · 世界生成自检 {count} 次 · {size}")
+    bad = 0
+    for i in range(count):
+        strength = strengths[i % len(strengths)]
+        g = api.start_game(size, strength, "normal", seed=seed + i)
+        problems = api.validate_world(g)
+        if problems:
+            bad += 1
+            print(f"  [FAIL] 第 {i + 1} 次（seed={seed + i} / {strength}）：")
+            for p in problems[:5]:
+                print(f"         - {p}")
+        if (i + 1) % 50 == 0:
+            print(f"  ... 已检查 {i + 1} 张，失败 {bad} 张")
+
+    print(f"  共 {count} 张，失败 {bad} 张")
+    return 0 if bad == 0 else 1
 
 
 # ---------------------------------------------------------------- 图形界面
@@ -155,12 +250,8 @@ def cmd_gui(demo: bool, seed: int) -> int:
         return run(make_demo_game(seed=seed), title="黑暗森林 · DEMO")
 
     from .core import api
-    try:
-        g = api.start_game("medium", "normal", "normal", seed=seed)
-    except NotImplementedError:
-        print("世界生成尚未实现（② 负责）。先用 --demo 看骨架效果：")
-        print("    python -m darkforest --demo")
-        return 2
+
+    g = api.start_game("medium", "normal", "normal", seed=seed)
     return run(g, title="黑暗森林")
 
 

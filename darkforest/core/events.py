@@ -49,24 +49,24 @@ class GameEvent:
 
     # ---- 构造快捷方式（规则层用这些，别直接 new）----
     @staticmethod
-    def log(text: str, cls: str = LOG_EVT, civ_id: int | None = None) -> "GameEvent":
+    def log(text: str, cls: str = LOG_EVT, civ_id: int | None = None) -> GameEvent:
         return GameEvent(EventKind.LOG, text=text, cls=cls, civ_id=civ_id)
 
     @staticmethod
-    def toast(text: str) -> "GameEvent":
+    def toast(text: str) -> GameEvent:
         return GameEvent(EventKind.TOAST, text=text)
 
     @staticmethod
-    def refresh() -> "GameEvent":
+    def refresh() -> GameEvent:
         return GameEvent(EventKind.REFRESH)
 
     @staticmethod
-    def gameover(win: bool, title: str, desc: str) -> "GameEvent":
+    def gameover(win: bool, title: str, desc: str) -> GameEvent:
         return GameEvent(EventKind.GAMEOVER, text=desc,
                          payload={"win": win, "title": title})
 
     @staticmethod
-    def modal(name: str) -> "GameEvent":
+    def modal(name: str) -> GameEvent:
         return GameEvent(EventKind.MODAL, payload={"name": name})
 
 

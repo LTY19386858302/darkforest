@@ -46,16 +46,23 @@ class TestCliInProcess(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 0)
         self.assertIn("darkforest", buf.getvalue().lower())
 
-    def test_headless_degrades_gracefully(self) -> None:
-        """世界生成还没实现时，--headless 给提示而不是崩栈。"""
-        code, out = run_cli(["--headless", "3"])
+    def test_headless_runs(self) -> None:
+        """--headless 要真的跑起来：世界生成 → 连推 N 回合 → 打印结果。"""
+        code, out = run_cli(["--headless", "3", "--size", "small"])
         self.assertEqual(code, 0, out)
-        self.assertTrue("[skip]" in out or "完成" in out, out)
+        self.assertIn("完成 3 回合", out)
+        self.assertNotIn("[skip]", out)
+
+    def test_selfcheck_passes(self) -> None:
+        """--selfcheck：多造几张图，全部要过 validate_world。"""
+        code, out = run_cli(["--selfcheck", "5", "--size", "small"])
+        self.assertEqual(code, 0, out)
+        self.assertIn("失败 0 张", out)
 
     def test_unknown_map_size_rejected(self) -> None:
-        with self.assertRaises(SystemExit) as ctx:
-            with contextlib.redirect_stderr(io.StringIO()):
-                main(["--size", "galactic"])
+        with self.assertRaises(SystemExit) as ctx, \
+                contextlib.redirect_stderr(io.StringIO()):
+            main(["--size", "galactic"])
         self.assertNotEqual(ctx.exception.code, 0)
 
 

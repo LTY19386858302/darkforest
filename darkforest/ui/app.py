@@ -122,9 +122,7 @@ def run(g: Game, title: str = "黑暗森林") -> int:
     running = True
     while running:
         for ev in pygame.event.get():
-            if ev.type == pygame.QUIT:
-                running = False
-            elif ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+            if ev.type == pygame.QUIT or ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
                 running = False
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 dragging = True

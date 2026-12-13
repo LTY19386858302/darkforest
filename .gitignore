@@ -18,6 +18,8 @@ htmlcov/
 *.log
 saves/
 *.spec.bak
+# 测试残留（Windows 沙箱下有时删不掉，别让它们进仓库）
+tmp*/
 
 # IDE
 .vscode/

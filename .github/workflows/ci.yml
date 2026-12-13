@@ -3,13 +3,9 @@ name: ci
 on:
   push:
     branches: [main]
-    paths: ["darkforest/**", ".github/workflows/ci.yml"]
+    paths: ["darkforest/**", "tests/**", ".github/workflows/ci.yml"]
   pull_request:
-    paths: ["darkforest/**"]
-
-defaults:
-  run:
-    working-directory: darkforest
+    paths: ["darkforest/**", "tests/**"]
 
 jobs:
   check:
@@ -36,7 +32,7 @@ jobs:
         run: ruff check .
 
       - name: 类型检查（只对规则层严格）
-        run: mypy darkforest/core darkforest/ai
+        run: mypy darkforest/core
         continue-on-error: true
 
       - name: 单元测试（零依赖）

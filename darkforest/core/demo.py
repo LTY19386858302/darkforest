@@ -15,7 +15,7 @@ from .events import GameEvent
 from .hex import iter_map_cells
 from .rng import Rng
 from .rules import MAP_SIZES, STARS
-from .state import Civ, Game, Galaxy, Tile, Unit
+from .state import Civ, Galaxy, Game, Tile, Unit
 
 
 def make_demo_game(seed: int = 42) -> Game:
