@@ -27,6 +27,25 @@ from .render_world import WorldRenderer
 from .theme import Button, Fonts
 
 
+def default_save_root() -> Path:
+    """存档固定放用户目录，跟"从哪启动"无关。
+
+    Windows: %APPDATA%\\darkforest\\saves
+    其它系统: ~/.darkforest/saves
+    """
+    base = os.environ.get("APPDATA")
+    root = ((Path(base) / "darkforest" / "saves") if base
+            else (Path.home() / ".darkforest" / "saves"))
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        return root
+    except OSError:
+        # 权限不足 / 只读环境：退回当前目录，至少能玩
+        fallback = Path.cwd() / "saves"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
 class DarkForestApp:
     def __init__(self, game: Game, title: str, save_root: Path | None = None) -> None:
         self.game = game
@@ -36,7 +55,7 @@ class DarkForestApp:
         self.camera = Camera(zoom=0.85 if game.size_key == "tiny" else 0.65)
         self.session = Session()
         self.drag = DragTracker()
-        self.panels = PanelManager(self.fonts, save_root or Path.cwd() / "saves")
+        self.panels = PanelManager(self.fonts, save_root or default_save_root())
         self.bus = EventBus(cap=200)
         self.logs = list(game.logs[-200:])
         self.reachable: set[tuple[int, int]] = set()

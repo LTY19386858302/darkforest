@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import os
+
 import math
 
 import pygame
@@ -62,11 +64,13 @@ class WorldRenderer:
     def draw(self, surface: pygame.Surface, camera: Camera, session: Session,
              reachable: set[tuple[int, int]] | None = None,
              hover: tuple[int, int] | None = None, mode: str | None = None) -> None:
-        self._draw_starfield(surface, camera)
         key = (surface.get_size(), round(camera.x, 3), round(camera.y, 3),
                round(camera.zoom, 4), self.revision)
         if self.cache is None or key != self.cache_key:
-            self.cache = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+            # 星场也一起烘进缓存，而且用不透明 Surface：
+            # 全屏 SRCALPHA blit 是软件渲染里最贵的一步，这里能省掉。
+            self.cache = pygame.Surface(surface.get_size())
+            self._draw_starfield(self.cache, camera)
             self._draw_static(self.cache, camera)
             self.cache_key = key
         surface.blit(self.cache, (0, 0))
@@ -104,9 +108,10 @@ class WorldRenderer:
             return
         for tile, sx, sy in self._visible_tiles(surface, camera):
             known = tile.coord in self.game.explored or tile.coord in self.game.revealed
-            pts = corners(sx, sy, side)  # 与邻居精确共用一条边，不向外放大格子
+            pts = hex_points(sx, sy, side)  # 与邻居精确共用一条边，不向外放大格子
             pygame.draw.polygon(surface, self._tile_color(tile, known), pts)
-            pygame.draw.polygon(surface, GRID if known else VOID, pts, 1)
+            if side >= 9:              # 缩太小就没必要描边，省一半绘制开销
+                pygame.draw.polygon(surface, GRID if known else VOID, pts, 1)
             if not known:
                 continue
             if tile.kind == "dust":
@@ -234,12 +239,12 @@ class WorldRenderer:
         overlay = pygame.Surface(size, pygame.SRCALPHA)
         for tile, sx, sy in self._visible_tiles(surface, camera):
             if tile.coord in reachable:
-                pts = corners(sx, sy, side)
+                pts = hex_points(sx, sy, side)
                 pygame.draw.polygon(overlay, (*CYAN, 52), pts)
                 pygame.draw.polygon(overlay, (*CYAN, 180), pts, 2)
             if hover == tile.coord:
                 color = RED if mode == "attack" else CYAN
-                pygame.draw.polygon(overlay, (*color, 210), corners(sx, sy, side + 2), 2)
+                pygame.draw.polygon(overlay, (*color, 210), hex_points(sx, sy, side + 2), 2)
         surface.blit(overlay, (0, 0))
 
         groups: dict[tuple[int, int], list[Unit]] = {}
@@ -263,7 +268,7 @@ class WorldRenderer:
         if session.sel_tile is not None:
             wx, wy = pixel(session.sel_tile.q, session.sel_tile.r)
             sx, sy = camera.world_to_screen(wx, wy, size)
-            pygame.draw.polygon(surface, CYAN, corners(sx, sy, side + 3), 2)
+            pygame.draw.polygon(surface, CYAN, hex_points(sx, sy, side + 3), 2)
 
     @staticmethod
     def _stack_offset(index: int, zoom: float) -> tuple[float, float]:
@@ -296,6 +301,27 @@ class WorldRenderer:
 
 def camera_font_ok(font: pygame.font.Font, side: float) -> bool:
     return side >= 24
+
+
+
+#: 六边形顶点偏移缓存：同一 zoom 下所有格子的偏移完全一样，
+#: 没必要每格都算 6 次三角函数（3571 格 × 6 次 = 每帧 2 万次）。
+_CORNER_CACHE: dict[float, tuple[tuple[float, float], ...]] = {}
+
+
+def _corner_offsets(side: float) -> tuple[tuple[float, float], ...]:
+    key = round(side, 3)
+    got = _CORNER_CACHE.get(key)
+    if got is None:
+        got = tuple(corners(0.0, 0.0, key))
+        if len(_CORNER_CACHE) > 64:          # 缩放时 side 会连续变化，别无限涨
+            _CORNER_CACHE.clear()
+        _CORNER_CACHE[key] = got
+    return got
+
+
+def hex_points(sx: float, sy: float, side: float) -> list[tuple[float, float]]:
+    return [(sx + dx, sy + dy) for dx, dy in _corner_offsets(side)]
 
 
 def draw_unit_icon(surface: pygame.Surface, unit_type: str,
