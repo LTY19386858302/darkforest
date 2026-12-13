@@ -11,6 +11,7 @@ from __future__ import annotations
 from ..core import api
 from ..core.events import GameEvent
 from ..core.hex import dist
+from ..core.hex import neighbor_list as neighbors
 from ..core.rules import BUILDINGS, TECHS, UNIT_TYPES
 from ..core.state import Civ, Game, Unit
 
@@ -93,6 +94,18 @@ def _act(g: Game, c: Civ) -> list[GameEvent]:
                 tgt = min(free, key=lambda t: dist(t.q, t.r, u.q, u.r))
                 ev += api.move_unit_to(g, u, tgt.q, tgt.r)
             continue
+
+        # 2.5) 邻近敌方领地就攻城（不打就永远僵局）
+        if u.type in ("ship1", "ship2", "droplet"):
+            attacked = False
+            for nq, nr in neighbors(u.q, u.r):
+                nt = g.tiles.get((nq, nr))
+                if nt is not None and nt.owner is not None and nt.owner != c.id:
+                    ev += api.attack_tile(g, u, nt)
+                    attacked = True
+                    break
+            if attacked:
+                continue
 
         # 3) 其余：向最近的敌人推进
         if enemy_tile is not None and u.type in ("ship1", "ship2", "probe"):
