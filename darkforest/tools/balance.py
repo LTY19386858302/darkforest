@@ -99,7 +99,8 @@ def play_one(size: str, ai: str, pace: str, seed: int,
             peak_units[c.id] = max(peak_units[c.id], len(g.units_of(c.id)))
 
     # 没打完也要能统计：记为 timeout
-    reason, winner = _read_end(g)
+    events = bus.drain()
+    reason, winner = _read_end(g, events)
     if not g.over:
         reason = "timeout"
         winner = None
@@ -125,12 +126,27 @@ def play_one(size: str, ai: str, pace: str, seed: int,
         over=g.over,
         reason=reason,
         winner_civ=winner,
-        events=len(bus.drain()),
+        events=len(events),
         civs=civs,
     )
 
 
-def _read_end(g) -> tuple[str, int | None]:
+def _read_end(g, events=()) -> tuple[str, int | None]:
+    """从结局事件里读"谁赢了、怎么赢的"。
+
+    ③ 的 ``victory.check_victory`` 只发 ``GameEvent.gameover``，**不往 g.logs
+    写字典**——所以这里先扫事件，再兼容早期写 g.logs 的版本。
+    """
+    for ev in reversed(list(events)):
+        if str(getattr(ev, "kind", "")) != "gameover":
+            continue
+        payload = getattr(ev, "payload", None) or {}
+        title = str(payload.get("title") or "")
+        won = bool(payload.get("win"))
+        me = g.player()
+        winner = me.id if (won and me is not None) else None
+        return title or ("win" if won else "lose"), winner
+
     for item in reversed(g.logs):
         if isinstance(item, dict) and item.get("kind") == "end":
             return str(item.get("reason", "?")), item.get("winner")
