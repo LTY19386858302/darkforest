@@ -28,11 +28,11 @@ for path in (ASSETS / "icons").glob("*") if (ASSETS / "icons").exists() else []:
     datas.append((str(path), "darkforest/assets/icons"))
 
 a = Analysis(  # noqa: F821
-    [str(ROOT / "darkforest" / "__main__.py")],
+    [str(ROOT / "launcher.py")],
     pathex=[str(ROOT)],
     binaries=[],
     datas=datas,
-    hiddenimports=["pygame", "requests"],
+    hiddenimports=["pygame"],
     hookspath=[],
     runtime_hooks=[],
     excludes=["numpy", "pandas", "matplotlib", "tkinter"],

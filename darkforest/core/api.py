@@ -28,10 +28,13 @@ __all__ = [
     "civ_income", "process_civ_turn", "build_turns", "begin_build", "build_with",
     "complete_build", "reach_map", "move_unit_to", "colonize", "power",
     "attack_unit", "attack_tile", "tile_defense", "capture_tile",
-    "declare_war", "make_peace", "attitude_of",
+    "declare_war", "make_peace", "attitude_of", "attitude_between",
     "do_broadcast", "process_strikes", "compute_fog",
-    "check_elimination", "check_victory",
+    "check_elimination", "check_victory", "victory_progress",
     "spawn_fractures", "process_fractures", "random_event", "auto_goto",
+    "buildable", "queue_info", "can_colonize", "choose_research", "choose_civic",
+    "adopt_policy", "unlocked_policies", "policy_info", "fortify_unit", "launch_ark",
+    "use_lightbullet", "use_dualvector", "send_gift", "tile_label", "mood_text",
     # ④ AI
     "ai_turn", "steward_turn",
     # ⑥ 联机
@@ -274,18 +277,126 @@ def auto_goto(g: Game) -> list[GameEvent]:
     return _f(g)
 
 
+def victory_progress(g: Game, player_id: int = 0) -> dict[str, object]:
+    from .victory import victory_progress as _f
+
+    return _f(g, player_id)
+
+
+def buildable(g: Game, t: Tile, civ: Civ | None = None) -> list[dict[str, object]]:
+    from .build import buildable as _f
+
+    return _f(g, t, civ)
+
+
+def queue_info(g: Game, t: Tile) -> dict[str, object] | None:
+    from .build import queue_info as _f
+
+    return _f(g, t)
+
+
+def can_colonize(g: Game, u: Unit) -> bool:
+    from .actions import can_colonize as _f
+
+    return _f(g, u)
+
+
+def choose_research(g: Game, c: Civ, tech_id: str) -> list[GameEvent]:
+    from .actions import choose_research as _f
+
+    return _f(g, c, tech_id)
+
+
+def choose_civic(g: Game, c: Civ, civic_id: str) -> list[GameEvent]:
+    from .actions import choose_civic as _f
+
+    return _f(g, c, civic_id)
+
+
+def adopt_policy(g: Game, c: Civ, policy_id: str) -> list[GameEvent]:
+    from .actions import adopt_policy as _f
+
+    return _f(g, c, policy_id)
+
+
+def unlocked_policies(c: Civ) -> list[str]:
+    from .actions import unlocked_policies as _f
+
+    return _f(c)
+
+
+def policy_info(policy_id: str) -> Any:
+    from .rules import POLICIES
+
+    return POLICIES.get(policy_id)
+
+
+def fortify_unit(g: Game, u: Unit) -> list[GameEvent]:
+    from .actions import fortify_unit as _f
+
+    return _f(g, u)
+
+
+def launch_ark(g: Game, u: Unit) -> list[GameEvent]:
+    from .actions import launch_ark as _f
+
+    return _f(g, u)
+
+
+def use_lightbullet(g: Game, u: Unit, galaxy_id: int) -> list[GameEvent]:
+    from .actions import use_lightbullet as _f
+
+    return _f(g, u, galaxy_id)
+
+
+def use_dualvector(g: Game, u: Unit) -> list[GameEvent]:
+    from .actions import use_dualvector as _f
+
+    return _f(g, u)
+
+
+def send_gift(g: Game, sender: Civ, receiver: Civ, amount: float = 50.0) -> list[GameEvent]:
+    from .actions import send_gift as _f
+
+    return _f(g, sender, receiver, amount)
+
+
+def attitude_between(g: Game, c: Civ, other: Civ) -> float:
+    from .diplo import attitude_between as _f
+
+    return _f(g, c, other)
+
+
+def tile_label(g: Game, t: Tile) -> str:
+    from .economy import tile_label as _f
+
+    return _f(g, t)
+
+
+def mood_text(value: float) -> str:
+    from .diplo import mood_text as _f
+
+    return _f(value)
+
+
 # ============================================================ ④ AI
 def ai_turn(g: Game, c: Civ, *, player_id: int = 0) -> list[GameEvent]:
     """一个 AI 文明的完整回合。owner: ④ / ai/economy_ai.py"""
-    raise _todo("④", "ai/economy_ai.ai_turn")
+    from ..ai.economy_ai import ai_turn as _f
+
+    return _f(g, c, player_id=player_id)
 
 
 def steward_turn(g: Game, c: Civ) -> list[GameEvent]:
     """联机时代管离线玩家。owner: ④ / ai/steward.py"""
-    raise _todo("④", "ai/steward.steward_turn")
+    from ..ai.steward import steward_turn as _f
+
+    return _f(g, c)
 
 
 # ============================================================ ⑥ 联机
 def snapshot_for(g: Game, slot: int) -> dict[str, Any]:
     """生成发给某个 slot 的裁剪快照。owner: ⑥ / net/snapshot.py"""
-    raise _todo("⑥", "net/snapshot.snapshot_for")
+    from ..net.snapshot import snapshot_for as _f
+
+    return _f(g, slot)

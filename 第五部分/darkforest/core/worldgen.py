@@ -510,10 +510,11 @@ def validate_world(g: Game) -> list[str]:
 
         planets = planets_of(g, gal.id)
         # 只有世界生成器造的图才按 4~6 颗要求；demo 那种小图不套这条
-        if g.size_key in MAP_SIZES and not (PLANETS_MIN <= len(planets) <= PLANETS_MAX):
-            problems.append(
-                f"星系 {gal.id}（{gal.name}）有 {len(planets)} 颗行星，"
-                f"应该在 {PLANETS_MIN}~{PLANETS_MAX} 之间")
+        if g.size_key in MAP_SIZES and not (
+                PLANETS_MIN <= len(planets) <= PLANETS_MAX):
+                problems.append(
+                    f"星系 {gal.id}（{gal.name}）有 {len(planets)} 颗行星，"
+                    f"应该在 {PLANETS_MIN}~{PLANETS_MAX} 之间")
         if not any(p.planet_type in HABITABLE for p in planets):
             problems.append(f"星系 {gal.id}（{gal.name}）没有能住人的行星，开局会卡死")
 

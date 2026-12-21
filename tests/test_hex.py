@@ -55,9 +55,23 @@ class TestPixelRoundTrip(unittest.TestCase):
                 self.assertEqual(pixel_to_hex(x + dx, y + dy), (q, r))
 
     def test_pixel_formula(self) -> None:
+        """平顶六边形：q 方向每次横向前进 1.5 个边长。"""
         x, y = pixel(1, 0)
         self.assertAlmostEqual(x, SIDES * 1.5)
         self.assertAlmostEqual(y, SIDES * math.sqrt(3) * 0.5)
+
+    def test_neighbors_share_exactly_one_edge(self) -> None:
+        center = corners(*pixel(2, -1))
+        for q, r in neighbor_list(2, -1):
+            with self.subTest(neighbor=(q, r)):
+                neighbor = corners(*pixel(q, r))
+                shared = sum(
+                    any(math.isclose(x, nx, abs_tol=1e-9)
+                        and math.isclose(y, ny, abs_tol=1e-9)
+                        for nx, ny in neighbor)
+                    for x, y in center
+                )
+                self.assertEqual(shared, 2)
 
 
 class TestMapShape(unittest.TestCase):
@@ -79,6 +93,11 @@ class TestMapShape(unittest.TestCase):
         self.assertEqual(len(pts), 6)
         for x, y in pts:
             self.assertAlmostEqual(math.hypot(x, y), SIDES)
+        # 第 5→6 个顶点是上边，第 2→3 个顶点是下边，两条边都必须水平。
+        self.assertAlmostEqual(pts[4][1], pts[5][1])
+        self.assertAlmostEqual(pts[1][1], pts[2][1])
+        self.assertAlmostEqual(pts[4][1], -SIDES * math.sqrt(3) / 2)
+        self.assertAlmostEqual(pts[1][1], SIDES * math.sqrt(3) / 2)
 
 
 if __name__ == "__main__":

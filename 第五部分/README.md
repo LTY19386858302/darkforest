@@ -1,246 +1,145 @@
-# 黑暗森林 · Python 复刻
+# 黑暗森林 · Python 复刻版
 
-> **当前进度**：第 0 周骨架、② 的内核（地图生成 / 回合流程 / 存档）已经完成；
-> ⑤ 的界面基础也已完成：星图、相机、9 种几何飞船图标、顶栏、日志、单位/地块侧栏、
-> 科技树布局、外交和存档管理都已接通。
-> ③（规则与数值）、④（电脑对手）、⑥（联机）仍未完成，相关按钮会明确提示，不会伪造结果。
-> 通俗版方案见 `darkforest-python-plan-通俗版/`（Markdown + Word 两套）。
+「三体纪元·黑暗森林」的可玩 Python 版本。六边形星图、回合经济、科技市政、外交战争、电脑对手、存档、多人联机和 Windows 打包已经接通。
 
----
+## 运行启动器与游戏
 
-## 一分钟跑起来
+Windows 打包产物 `dist/darkforest/darkforest.exe` 会先打开游戏启动器。源码环境也可以运行：
 
-```bash
-# 零依赖自检（不需要 pygame / requests）
-python -m darkforest --smoke
+```powershell
+# 启动器：首次点击“下载游戏”，安装后按钮变为“进入游戏”
+.\.venv\Scripts\python.exe launcher.py
 
-# 单测（核心测试零依赖；装了 pygame 后会多跑界面测试）
-python -m unittest discover -s tests -v
-
-# 无头跑 50 回合：造一张图，一口气推到第 50 回合，看有没有崩
-python -m darkforest --headless 50 --size medium
-
-# 世界生成自检：换 200 个种子各造一张图，每张都要合格
-python -m darkforest --selfcheck 200 --size medium
-
-# 图形界面（需要先装 pygame-ce）
-pip install pygame-ce
-python -m darkforest --demo   # 91 格迷你世界
-python -m darkforest          # 完整的随机星图
+# 或从模块入口打开启动器
+.\.venv\Scripts\python.exe -m darkforest --launcher
 ```
 
-Windows 也可以建立独立环境，避免影响电脑里的其他 Python 项目：
+当前使用本地安装模式，安装记录位于 `%LOCALAPPDATA%/DarkForest/launcher/install.json`。`darkforest/launcher.py` 中保留了可配置的 GitHub 仓库、分支、压缩包下载与解压接口；配置 `GameInstaller(repository="所有者/仓库", ref="分支")` 后即可切换到 GitHub 下载模式。
+
+玩家第一次进入正式游戏时会自动进入独立的新手教程关卡，学习选择殖民船、移动、殖民与结束回合。完成或跳过教程后，记录写入 `%LOCALAPPDATA%/DarkForest/profile.json`，之后直接进入正式游戏。需要重玩时执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m darkforest --tutorial
+```
+
+## 直接运行游戏
+
+需要 Python 3.11 或更高版本。仓库自带虚拟环境时可直接使用：
+
+```powershell
+# 完整随机星图
+.\.venv\Scripts\python.exe -m darkforest
+
+# 91 格演示星图
+.\.venv\Scripts\python.exe -m darkforest --demo
+
+# 指定地图、难度、进程和种子
+.\.venv\Scripts\python.exe -m darkforest --size small --difficulty hard --pace faster --seed 7
+```
+
+在新环境安装：
 
 ```powershell
 py -m venv .venv
-.venv\Scripts\python.exe -m pip install pygame-ce
-.venv\Scripts\python.exe -m darkforest --demo
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m darkforest
 ```
 
-## 第五部分怎么操作
-
-| 操作 | 效果 |
-|---|---|
-| 左键点击 | 选择格子或飞船；同一格有多艘飞船时，重复点击会轮流选择 |
-| 按住左键拖动 | 平移星图；小于 6 像素的抖动仍算点击 |
-| 鼠标滚轮 | 以鼠标所指位置为中心缩放 |
-| `M` / `A` / `C` | 移动 / 攻击 / 殖民（等待③的规则实现） |
-| `T` / `D` / `L` | 科技树 / 外交 / 存档 |
-| `J` | 展开或收起日志，重大消息会自动展开 |
-| `H` | 镜头回到自己的母星 |
-| `Enter` | 结束当前回合；每 5 回合自动存档 |
-| `Esc` | 取消当前操作、关闭弹窗或打开菜单 |
-| `F1` | 打开操作说明 |
-
-存档位于 `saves/manual` 和 `saves/auto`。存档窗口支持保存、读取、改名、删除、导入和导出。
-字体使用随项目携带的 Noto Sans SC，授权文件在 `darkforest/assets/fonts/OFL.txt`。
-
-Windows 的控制台默认是 GBK，直接跑可能出现怪字符。想让中文正常显示，先执行：
+中文终端出现乱码时：
 
 ```powershell
 $env:PYTHONIOENCODING = "utf-8"
 ```
 
-`--smoke` 的输出长这样：
+## 游戏操作
 
-```
-darkforest 0.0.1 · smoke
-----------------------------------------------------------
-  [ok  ] demo 世界已构造  (91 格)
-  [ok  ] 格子数符合公式
-  ...
-----------------------------------------------------------
-23/23 项通过
-```
-
----
-
-## 这个骨架包含什么
-
-| 文件 | 作用 | 谁维护 |
-|---|---|---|
-| `darkforest/core/hex.py` | 六边形坐标、距离、像素互转（**完整实现**） | ② |
-| `darkforest/core/state.py` | 9 个 dataclass（**契约，字段已冻结**） | ② |
-| `darkforest/core/rules.py` | 地图/行星/恒星/单位四张常量表 + 文明名录 | ②③ |
-| `darkforest/core/rng.py` | 可复现的随机数（**不许用 `import random`**） | ② |
-| `darkforest/core/events.py` | 事件对象与收集器（**完整实现**） | ① |
-| `darkforest/core/worldgen.py` | **②**：`start_game` 造世界、`validate_world` 体检 | ② |
-| `darkforest/core/turn.py` | **②**：`next_turn` 一个回合的 11 步流程 | ② |
-| `darkforest/core/save.py` | **②**：`to_json` / `from_json`，存档与读档 | ② |
-| `darkforest/core/api.py` | 规则层唯一门面（② 已实现，其余 28 个占位） | ① |
-| `darkforest/core/demo.py` | 手搓迷你世界，给 ⑤ 画图、给 CI 跑 | ① |
-| `darkforest/ui/app.py` | pygame 主循环、键盘鼠标分发、回合与事件连接 | ⑤ |
-| `darkforest/ui/camera.py` | 相机平移、鼠标锚点缩放、坐标换算 | ⑤ |
-| `darkforest/ui/render_world.py` | 静态层缓存、视口裁剪、天体与 9 种单位图标 | ⑤ |
-| `darkforest/ui/hud.py` | 资源顶栏、200 条日志、短提示 | ⑤ |
-| `darkforest/ui/panels.py` | 单位/地块侧栏、科技树、外交、存档管理 | ⑤ |
-| `darkforest/ui/input.py` | 点击与 6 像素拖动阈值 | ⑤ |
-| `darkforest/ui/theme.py` | 配色、中文换行、按钮、随包字体加载 | ⑤ |
-| `darkforest/ai/` `net/` `server/` `tools/` | 四个空包，占好位置，标明负责人 | ④⑥ |
-| `darkforest/__main__.py` | CLI：`--smoke` / `--demo` / `--headless` / `--selfcheck` | ① |
-| `tests/` | 8 个测试文件、84 个用例（核心测试零依赖） | 全员 |
-| `build.spec` | PyInstaller 打包配置 | ① |
-| `.github/workflows/ci.yml` | CI 流水线 | ① |
-
----
-
-## 三条架构铁律
-
-1. **`core/` 与 `ai/` 不许 import pygame。**
-   规则层必须能在无显示器环境跑（CI、服务端、平衡模拟）。
-   检查方式：`grep -r "import pygame" darkforest/core darkforest/ai` 必须为空。
-
-2. **规则层只 `return [GameEvent]`，不碰 UI。**
-   不许 `toast()`、不许 `render()`、不许改全局变量。
-
-3. **所有人只从 `darkforest.core.api` import。**
-   不许直接 import `economy` / `combat` 这些实现模块，否则 ③ 重写内部时会波及全队。
-
----
-
-## 第 0 周的活儿：① 的 checklist
-
-半天到一天能全做完。
-
-- [x] 建包、`pyproject.toml`、CLI 入口
-- [x] `api.py` 30 个签名占位（带 owner 标记）
-- [x] `events.py` 事件总线
-- [x] `state.py` 九个 dataclass
-- [x] `hex.py`（几何是刚需，先给全）
-- [x] `demo.py` 迷你世界
-- [x] `ui/app.py` 网格 + 相机 demo
-- [x] 4 个测试文件 + `--smoke`
-- [x] `build.spec` + CI
-- [ ] **评审会**：6 个人逐一确认 `api.py` 的签名
-- [ ] 打 tag `v0-contract`
-- [ ] 把方案文档里的接口表同步成"已冻结"
-
-### 评审会上要逐条确认的 8 个签名
-
-```python
-start_game(size_key, ai_strength, pace, *, seed) -> Game
-next_turn(g, *, player_id) -> list[GameEvent]
-civ_income(g, c) -> Income
-ai_turn(g, c, *, player_id) -> list[GameEvent]
-snapshot_for(g, slot) -> dict
-power(u) -> float
-reach_map(g, u) -> set[Coord]
-to_json(g) -> dict
-```
-
-> 只要这 8 个没争议，剩下 22 个都是它们的变体，不会卡住并行开发。
-
-**② 落地时动过的三处契约**（都写进了代码注释）：
-
-- `Civ` 加了 `home_gal` 字段 —— 原版把"老家在哪个星系"藏在 `Game` 的私有字典里，
-  存档会丢。
-- `api.py` 加了 4 个原版有、第 0 周漏了的函数：`spawn_fractures`、`process_fractures`、
-  `random_event`、`auto_goto`（都归 ③）。
-- `next_turn` 多了一个可选参数 `autosave_dir`：传了才自动存档，测试就不必碰磁盘。
-
----
-
-## 怎么验证骨架是合格的
-
-四条硬标准，缺一条就说明契约还没冻结：
-
-1. `python -m darkforest --smoke` 退出码 0，且打印 `23/23 项通过`
-2. `python -m unittest discover -s tests` 全绿（当前 84 个用例）
-3. `grep -rn "import pygame" darkforest/core` 无输出
-4. `python -m darkforest --demo` 能弹出窗口，拖拽/滚轮正常（装了 pygame 的前提下）
-
----
-
-## ② 交付了什么
-
-② 负责"地图 + 回合 + 存档"。三个新文件，加上 `api.py` 里的转发：
-
-| 函数 | 位置 | 干什么 |
-|---|---|---|
-| `start_game(size_key, ai_strength, pace, *, seed)` | `core/worldgen.py` | 造一张完整的星图：星系、行星、尘埃、文明、初始部队、视野 |
-| `validate_world(g)` | `core/worldgen.py` | 体检：天体齐不齐、行星数对不对、有没有可居住星球、单位有没有孤儿 |
-| `next_turn(g, *, player_id, autosave_dir)` | `core/turn.py` | 一个回合的 11 步流程（见下） |
-| `to_json(g)` / `from_json(d)` | `core/save.py` | 存档 / 读档，纯字典，不含随机数发生器 |
-
-一个回合里发生的事，顺序不能换：
-
-```
- 1 清理上一回合的临时状态、裁剪日志
- 2 玩家文明结算（③ process_civ_turn）
- 3 判负：被灭的文明退场（③ check_elimination）
- 4 每个 AI（不是玩家、还活着、或者虽然是人但托管了）跑一轮（④ ai_turn）
- 5 远端的真人玩家各结算一次
- 6 结算星际打击（⑥ process_strikes）
- 7 随机事件（⑦ random_event）
- 8 行星、恒星回血 +10（残骸不回）
- 9 单位：休整 / 改造曲率 / 补行动力 / 被围的睡着单位被叫醒
-10 残骸掉 20 血，掉到 0 就散架
-11 自动航行 → 威慑倒计时 → 回合 +1 → 裂缝 → 视野 → 胜负
-   → 每 10 回合刷新裂缝 → 每 5 回合自动存档
-```
-
-两个关键设计，也是接手的 ③/④ 必须知道的：
-
-- **③/④ 没实现时，回合照样能推。** `next_turn` 里每一步都通过 `api.*` 调用，
-  捕获 `NotImplementedError` 后记一笔"这步跳过了"再继续。所以现在跑 `--headless 200`
-  不会崩，只是没有经济、没有 AI。哪个钩子被跳过，可以用 `turn.skipped_hooks()` 查。
-- **存档是"字典 ↔ dataclass"的显式翻译。** 没有用 `pickle`、没有用 `asdict` 反射，
-  每个字段都手写一行。这样加字段时"忘了存"会在测试里立刻暴露，而不是上线后丢档。
-
-三条读档铁律（`tests/test_save.py` 里各有一条用例盯着）：
-
-1. 集合（`explored`、`met`、`researched`）读回来必须是**排好序**的，
-   否则"存→读→再存"两次文本不一样。
-2. 读档先铺默认值，再用存档里的值覆盖 —— 老存档缺字段也能读。
-3. 主人已经不存在的单位要丢掉；主人已亡国的单位标成 `derelict`（残骸）。
-
-**一个已知取舍：存档里只存随机种子，不存随机数发生器的内部状态。**
-好处是存档可读（`"seed": 7` 一行），坏处是读档后随机序列会从种子重新开始。
-现在 ② 的回合流程还没用随机数，所以"打 60 回合"和"打 30 回合→存档→读档→再打 30 回合"
-结果完全一样（`build/manual_save_resume.py` 验过）。等 ③ 的 `random_event` 上线，
-如果需要"读档不掉随机序列"，就得改成存 `random.getstate()`（一个 625 个整数的列表，
-不好读但精确）。这个决定留到 ③ 时再定。
-
----
-
-## 各人的下一步
-
-| 角色 | 从哪开始 |
+| 操作 | 效果 |
 |---|---|
-| ② | 已完成：`start_game` / `next_turn` / `to_json` / `from_json` / `validate_world`。接下来接 ③ 的第一块 |
-| ③ | 从 `civ_income` 开始，第一个黄金基线测试就写它；`rules.py` 里 `TECHS/CIVICS/POLICIES/BUILDINGS` 四张表还是空的 |
-| ④ | 先写 `tools/balance.py`（能无头跑一局），再写 AI |
-| ⑤ | 已完成六个界面模块、静态缓存、单位/地块面板、科技树布局、外交和存档管理 |
-| ⑥ | 先做 `server/relay.py`（不依赖别人），再做客户端 |
+| 左键 | 选择格子或飞船；同格多艘飞船会轮流选中 |
+| 按住左键拖动 | 平移星图 |
+| 滚轮 / `+` / `-` | 以鼠标为中心缩放 |
+| `M` / `A` / `C` / `F` | 移动 / 攻击 / 殖民 / 驻守 |
+| `T` | 科技树；窗口内可切换市政与政策 |
+| `D` | 外交、宣战、议和与赠礼 |
+| `L` | 保存、读取、改名、删除、导入和导出 |
+| `J` | 展开或收起事件日志 |
+| `H` | 镜头回到母星 |
+| `Enter` | 结束回合；联机时表示已准备 |
+| `Esc` / 右键 | 取消操作、关闭窗口或打开菜单 |
+| `F1` | 操作说明 |
 
----
+单位面板还提供方舟启航、光粒和二向箔操作。方舟抵达星图边缘后可完成曲率航行胜利；光粒需要抵达敌方恒星，二向箔需要在敌方地块展开。
 
-## 打包
+手动存档位于 `saves/manual`，自动存档位于 `saves/auto`，每 5 回合生成。联机重连信息位于 `saves/network.json`。字体随包携带，授权见 `darkforest/assets/fonts/OFL.txt`。
 
-```bash
-pip install -e ".[dev]"
-pyinstaller build.spec
-# 产物：dist/darkforest/darkforest.exe
+## 电脑对手与平衡模拟
+
+AI 会通过同一套公开规则研究科技、选择市政政策、建造、殖民、移动、交战、使用特殊武器和外交，不直接修改资源或生命。五档难度使用不同的能源倍率、侵略性与偷袭概率；所有随机决策使用游戏种子。
+
+```powershell
+# 不开窗口跑 50 回合
+.\.venv\Scripts\python.exe -m darkforest --headless 50 --size small --difficulty normal
+
+# 检查 200 个种子的世界生成
+.\.venv\Scripts\python.exe -m darkforest --selfcheck 200 --size small
+
+# 自动对战并统计胜率
+.\.venv\Scripts\python.exe -m darkforest.tools.balance --games 10 --difficulty normal --turns 200
 ```
 
-注意：`build.spec` 里的 `datas` 必须包含字体和图标，否则 exe 里找不到资源。
+## 双人及多人联机
+
+房主先启动零依赖中继服务器：
+
+```powershell
+.\.venv\Scripts\python.exe -m darkforest --server --host 0.0.0.0 --port 8787
+```
+
+也可使用 `python -m darkforest.server.relay`。同一局域网的其他玩家使用房主的局域网地址，例如 `http://192.168.1.5:8787`。
+
+所有玩家在游戏菜单或顶栏进入“联机大厅”：
+
+1. 房主测试连接并创建房间，把四位房号告诉其他玩家。
+2. 客人输入房号加入；房主点击“开始游戏”。
+3. 客人下达指令后等待房主快照；双方按 `Enter` 准备后进入下一回合。
+4. 断线后使用“重连”，客人会请求最新快照。迟到加入者以观察者身份观看。
+5. 真人座位离线后由 AI 代管，重连后恢复控制。
+
+房主是唯一结算方。快照按座位裁剪视野与私有数据，远端指令经过白名单和归属校验。服务器房间保存在内存中，重启后需要重新建房。
+
+## 测试与代码检查
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m darkforest --smoke
+.\.venv\Scripts\python.exe -m ruff check .
+```
+
+`第五部分/` 保留同一版本的完整副本，进入该目录后也可运行相同命令。核心、AI 和联机不依赖 pygame；未安装 pygame 时界面测试会跳过，其余测试仍可运行。
+
+## 打包 Windows exe
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m PyInstaller build.spec
+```
+
+产物为 `dist/darkforest/darkforest.exe`，整个 `dist/darkforest/` 目录一起分发。字体会打入包内。无控制台版本的运行日志写入 `%LOCALAPPDATA%/DarkForest/logs/darkforest.log`。
+
+## 目录结构
+
+| 路径 | 内容 |
+|---|---|
+| `darkforest/core/` | 状态、地图、回合、经济、建造、战斗、外交、视野、胜负与存档 |
+| `darkforest/core/api.py` | UI、AI 和联机共用的公开规则门面 |
+| `darkforest/ai/` | 打分制电脑对手与掉线代管 |
+| `darkforest/ui/` | 启动器、新手引导、星图、相机、单位图标、面板、存档和联机大厅 |
+| `darkforest/launcher.py` | 本地安装状态与 GitHub 源码下载接口 |
+| `darkforest/core/tutorial.py` | 新手教程关卡与步骤状态机 |
+| `darkforest/net/` | 座位快照、指令校验、HTTP 客户端与游戏会话 |
+| `darkforest/server/relay.py` | 九个接口的长轮询中继服务器 |
+| `darkforest/tools/balance.py` | 批量无头对战 |
+| `tests/` | 规则、AI、界面、存档、HTTP 与双人会话测试 |
+| `build.spec` / `launcher.py` | PyInstaller 配置与启动入口 |
+
+存档使用可读 JSON。为保持格式简单，存档记录随机种子而不记录随机数发生器内部状态；读档后随机序列从该种子重新开始。

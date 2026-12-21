@@ -62,7 +62,7 @@ def draw_hud(surface: pygame.Surface, game: Game, fonts: Fonts,
 
     labels = [("科技 T", "open_tech"), ("外交 D", "open_diplo"),
               ("存档 L", "open_save"), ("日志 J", "toggle_logs"),
-              ("菜单", "open_menu")]
+              ("联机", "open_network"), ("菜单", "open_menu")]
     buttons: list[Button] = []
     button_width = 72
     gap = 6

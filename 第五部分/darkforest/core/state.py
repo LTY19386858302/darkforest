@@ -204,7 +204,9 @@ class Game:
     turn: int = 1
     over: bool = False
     won: bool = False
+    winner: int | None = None
     arks_launched: int = 0
+    ark_civs: dict[int, int] = field(default_factory=dict)
 
     civs: list[Civ] = field(default_factory=list)
     galaxies: list[Galaxy] = field(default_factory=list)

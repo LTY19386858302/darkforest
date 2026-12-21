@@ -1,8 +1,10 @@
 """命令行入口。
 
     python -m darkforest              # 启动图形界面（需要 pygame-ce）
-    python -m darkforest --demo       # 用迷你世界启动，不依赖世界生成
-    python -m darkforest --smoke      # 无头自检，CI 用（零第三方依赖）
+    python -m darkforest --demo          # 用迷你世界启动，不依赖世界生成
+    python -m darkforest --launcher      # 先打开游戏启动器
+    python -m darkforest --tutorial      # 重新进入新手教程
+    python -m darkforest --smoke         # 无头自检，CI 用（零第三方依赖）
     python -m darkforest --headless 20  # 无头跑 20 回合（M2 之后才有意义）
 """
 
@@ -10,9 +12,11 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import logging
 import os
 import sys
 import traceback
+from pathlib import Path
 
 from . import __version__
 
@@ -26,19 +30,29 @@ def build_parser() -> argparse.ArgumentParser:
                    help="无头自检：构造迷你世界、跑事件链路、校验接口契约")
     p.add_argument("--demo", action="store_true",
                    help="用内置迷你世界启动图形界面（不需要世界生成器）")
+    p.add_argument("--launcher", action="store_true", help="先打开游戏启动器")
+    p.add_argument("--tutorial", action="store_true", help="重新进入新手教程关卡")
     p.add_argument("--headless", type=int, metavar="N", default=None,
                    help="无头模拟 N 个回合")
     p.add_argument("--selfcheck", type=int, metavar="N", default=None,
                    help="世界生成自检：用 N 个不同种子各造一张图并检查（02 号文档要求 200）")
     p.add_argument("--size", default="medium",
                    choices=["small", "medium", "large", "huge"],
-                   help="地图档位（--headless 用）")
+                   help="地图档位")
+    p.add_argument("--difficulty", default="normal",
+                   choices=["low", "normal", "hard", "brutal", "doom"], help="电脑难度")
+    p.add_argument("--pace", default="normal",
+                   choices=["slow", "slower", "normal", "faster", "fast"], help="游戏进程")
+    p.add_argument("--server", action="store_true", help="启动联机中继服务器")
+    p.add_argument("--host", default="0.0.0.0", help="中继监听地址")
+    p.add_argument("--port", type=int, default=8787, help="中继监听端口")
     p.add_argument("--seed", type=int, default=0, help="随机种子")
     p.add_argument("--version", action="version", version=f"darkforest {__version__}")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
+    _configure_packaged_logging()
     # Windows 的默认控制台是 GBK，打印 "⚠" 这类符号会直接抛 UnicodeEncodeError。
     # 这里让标准输出"编不出来就用问号代替"，宁可少个符号，也不要让自检崩在打印上。
     for stream in (sys.stdout, sys.stderr):
@@ -47,13 +61,37 @@ def main(argv: list[str] | None = None) -> int:
 
     args = build_parser().parse_args(argv)
 
+    if args.server:
+        return cmd_server(args.host, args.port)
     if args.smoke:
         return cmd_smoke()
     if args.headless is not None:
-        return cmd_headless(args.headless, args.size, args.seed)
+        return cmd_headless(args.headless, args.size, args.seed, args.difficulty, args.pace)
     if args.selfcheck is not None:
         return cmd_selfcheck(args.selfcheck, args.size, args.seed)
-    return cmd_gui(demo=args.demo, seed=args.seed)
+    if args.launcher:
+        from .ui.launcher import run_launcher
+
+        if not run_launcher():
+            return 0
+    return cmd_gui(demo=args.demo, seed=args.seed, size=args.size,
+                   difficulty=args.difficulty, pace=args.pace, force_tutorial=args.tutorial)
+
+
+def _configure_packaged_logging() -> None:
+    if not getattr(sys, "frozen", False):
+        return
+    root = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "DarkForest" / "logs"
+    root.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=root / "darkforest.log", level=logging.INFO,
+                        encoding="utf-8", format="%(asctime)s %(levelname)s %(message)s")
+    previous_hook = sys.excepthook
+
+    def log_exception(kind, value, trace) -> None:
+        logging.error("未处理异常", exc_info=(kind, value, trace))
+        previous_hook(kind, value, trace)
+
+    sys.excepthook = log_exception
 
 
 # ---------------------------------------------------------------- 自检
@@ -167,13 +205,14 @@ def cmd_smoke() -> int:
 
 
 # ---------------------------------------------------------------- 无头
-def cmd_headless(turns: int, size: str, seed: int) -> int:
+def cmd_headless(turns: int, size: str, seed: int,
+                 difficulty: str = "normal", pace: str = "normal") -> int:
     from .core import api
     from .core.events import EventBus
     from .core.turn import skipped_hooks
 
     print(f"darkforest {__version__} · headless {turns} 回合 · {size} · seed={seed}")
-    g = api.start_game(size, "normal", "normal", seed=seed)
+    g = api.start_game(size, difficulty, pace, seed=seed)
     print(f"  {len(g.galaxies)} 个星系 / {len(g.tiles)} 格 / {len(g.civs)} 个文明")
 
     bus = EventBus()
@@ -234,9 +273,25 @@ def cmd_selfcheck(count: int, size: str, seed: int) -> int:
     return 0 if bad == 0 else 1
 
 
+# ---------------------------------------------------------------- 中继服务器
+def cmd_server(host: str, port: int) -> int:
+    from .server.relay import RelayServer
+
+    server = RelayServer(host, port)
+    print(f"黑暗森林中继服务器：http://{host}:{server.address[1]}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.httpd.server_close()
+    return 0
+
+
 # ---------------------------------------------------------------- 图形界面
-def cmd_gui(demo: bool, seed: int) -> int:
-    # 必须在第一次 import pygame 前设置，否则 Windows 高分屏可能把画面拉伸模糊。
+def cmd_gui(demo: bool, seed: int, size: str = "medium",
+            difficulty: str = "normal", pace: str = "normal", *,
+            force_tutorial: bool = False, profile_path: Path | None = None) -> int:
     os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
     try:
         import pygame  # noqa: F401
@@ -253,9 +308,24 @@ def cmd_gui(demo: bool, seed: int) -> int:
         return run(make_demo_game(seed=seed), title="黑暗森林 · DEMO")
 
     from .core import api
+    from .profile import PlayerProfile
 
-    g = api.start_game("medium", "normal", "normal", seed=seed)
-    return run(g, title="黑暗森林")
+    def normal_game():
+        return api.start_game(size, difficulty, pace, seed=seed)
+
+    profile = PlayerProfile(profile_path)
+    tutorial = force_tutorial or profile.needs_tutorial
+    if tutorial:
+        from .core.tutorial import TutorialGuide, make_tutorial_game
+
+        game = make_tutorial_game(seed=seed)
+        guide = TutorialGuide()
+    else:
+        game = normal_game()
+        guide = None
+    return run(game, title="黑暗森林 · 新手教程" if tutorial else "黑暗森林",
+               tutorial=guide, profile=profile,
+               normal_game_factory=normal_game if tutorial else None)
 
 
 if __name__ == "__main__":

@@ -117,19 +117,31 @@ class TestRendering(unittest.TestCase):
         screen = pygame.display.get_surface()
         app.draw(screen)
         self.assertTrue(app.buttons)
-        for name in ("tech", "diplo", "save", "menu", "help"):
+        for name in ("tech", "civics", "diplo", "save", "menu", "help", "victory", "network"):
             with self.subTest(name=name):
                 app.panels.open(name, game)
                 app.draw(screen)
                 self.assertIsNotNone(app.buttons)
 
-    def test_missing_rule_shows_message_instead_of_crashing(self) -> None:
+    def test_move_button_uses_rule_and_enters_move_mode(self) -> None:
+        """③ 已接入后，移动按钮应计算可达范围，而不是再提示等待③。"""
         game = make_demo_game()
         app = DarkForestApp(game, "测试")
         app.session.sel_unit = game.units[0]
         app.dispatch("unit_move")
-        self.assertIn("③", app.toast_text)
-        self.assertIsNone(app.mode)
+        self.assertEqual(app.mode, "move")
+        self.assertTrue(app.session.move_mode)
+        self.assertTrue(app.reachable)
+        self.assertIn("移动", app.toast_text)
+
+    def test_research_and_fortify_buttons_call_rules(self) -> None:
+        game = make_demo_game()
+        app = DarkForestApp(game, "测试")
+        app.dispatch("tech_research", "basics")
+        self.assertEqual(game.player().researching, "basics")
+        app.session.sel_unit = game.units[0]
+        app.dispatch("unit_fortify")
+        self.assertTrue(game.units[0].fortified)
 
     def test_end_turn_and_log_limit(self) -> None:
         game = make_demo_game()

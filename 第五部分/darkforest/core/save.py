@@ -60,7 +60,9 @@ def to_json(g: Game) -> dict[str, Any]:
         "turn": g.turn,
         "over": g.over,
         "won": g.won,
+        "winner": g.winner,
         "arks_launched": g.arks_launched,
+        "ark_civs": {str(k): v for k, v in sorted(g.ark_civs.items())},
         "size_key": g.size_key,
         "map_r": g.map_r,
         "ai_strength": g.ai_strength,
@@ -115,7 +117,9 @@ def from_json(d: dict[str, Any]) -> Game:
     g.turn = int(d.get("turn", 1))
     g.over = bool(d.get("over", False))
     g.won = bool(d.get("won", False))
+    g.winner = int(d["winner"]) if d.get("winner") is not None else None
     g.arks_launched = int(d.get("arks_launched", 0))
+    g.ark_civs = {int(k): int(v) for k, v in (d.get("ark_civs") or {}).items()}
     g.player_immune = bool(d.get("player_immune", False))
     g.colonized = int(d.get("colonized", 0))
     g.next_uid = int(d.get("next_uid", 1))
@@ -134,6 +138,8 @@ def from_json(d: dict[str, Any]) -> Game:
     # ---- 星系 / 文明 / 单位 ----
     g.galaxies = [_galaxy_from_dict(x) for x in (d.get("galaxies") or [])]
     g.civs = [_civ_from_dict(x) for x in (d.get("civs") or [])]
+    if g.arks_launched and not g.ark_civs and g.player() is not None:
+        g.ark_civs = {g.player().id: g.arks_launched}
     g.units = [_unit_from_dict(x) for x in (d.get("units") or [])]
     g.strikes = [dict(s) for s in (d.get("strikes") or [])]
 

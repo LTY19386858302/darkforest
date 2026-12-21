@@ -4,17 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "darkforest"
-version = "0.0.1"
+version = "0.1.0"
 description = "三体纪元·黑暗森林 —— Python 复刻版"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Proprietary" }
 authors = [{ name = "DarkForest Team" }]
 
-# 运行时依赖：只有两个。规则层零依赖，UI 层才需要 pygame。
+# 规则、AI 与联机使用标准库；只有图形界面需要第三方运行时。
 dependencies = [
     "pygame-ce>=2.5",
-    "requests>=2.31",
 ]
 
 [project.optional-dependencies]

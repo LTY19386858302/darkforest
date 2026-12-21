@@ -71,6 +71,7 @@ def check_victory(g: Game, player_id: int = 0) -> list[GameEvent]:
     if not player.alive:
         g.over = True
         g.won = False
+        g.winner = None
         ev.append(GameEvent.gameover(
             False, ENDING_DESTROYED, "你的文明已经不复存在。"))
         return ev
@@ -80,6 +81,7 @@ def check_victory(g: Game, player_id: int = 0) -> list[GameEvent]:
     if not others:
         g.over = True
         g.won = True
+        g.winner = player.id
         ev.append(GameEvent.gameover(
             True, ENDING_CONQUEST, "星图上再没有别的文明。黑暗森林里，你成了唯一的光。"))
         return ev
@@ -92,15 +94,17 @@ def check_victory(g: Game, player_id: int = 0) -> list[GameEvent]:
             and len(antennas) >= need):
         g.over = True
         g.won = True
+        g.winner = player.id
         ev.append(GameEvent.gameover(
             True, ENDING_SWORDHOLDER,
             f"{len(antennas)} 座天线同时指向宇宙。从今天起，你就是执剑人。"))
         return ev
 
-    # 4) 曲率航行胜利：方舟已经开出地图边缘（⑥ 会写 arks_launched）
-    if g.arks_launched > 0:
+    # 4) 曲率航行胜利：当前玩家的方舟已经开出地图边缘
+    if g.ark_civs.get(player.id, 0) > 0:
         g.over = True
         g.won = True
+        g.winner = player.id
         ev.append(GameEvent.gameover(
             True, ENDING_CURVATURE, "星舰方舟驶出了星图边缘，身后是整片黑暗。"))
     return ev
@@ -123,5 +127,6 @@ def victory_progress(g: Game, player_id: int = 0) -> dict[str, object]:
             "tech": "swordholder" in player.researched,
             "done": "swordholder" in player.researched and len(antennas) >= need,
         },
-        "curvature": {"launched": g.arks_launched, "done": g.arks_launched > 0},
+        "curvature": {"launched": g.ark_civs.get(player.id, 0),
+                      "done": g.ark_civs.get(player.id, 0) > 0},
     }

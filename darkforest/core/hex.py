@@ -4,8 +4,8 @@
 
 坐标系约定
 ----------
-尖顶朝上（pointy-top），轴向坐标 ``(q, r)``，第三轴 ``s = -q - r``。
-这是原版使用的坐标，**不要换成 offset 坐标**——地图生成、距离、渲染全都基于它。
+上下边水平（flat-top），轴向坐标 ``(q, r)``，第三轴 ``s = -q - r``。
+保留轴向坐标，**不要换成 offset 坐标**——地图生成、距离、渲染全都基于它。
 
     pixel(q, r) = (S * 1.5 * q,  S * sqrt(3) * (r + q / 2))
 
@@ -67,22 +67,22 @@ def axial_round(qf: float, rf: float) -> Coord:
 
 
 def pixel(q: int, r: int, side: float = SIDES) -> tuple[float, float]:
-    """格子中心的世界像素坐标。"""
+    """平顶六边形的格心坐标；相邻格子的中心相距 ``sqrt(3) * side``。"""
     return (side * 1.5 * q, side * SQRT3 * (r + q / 2))
 
 
 def pixel_to_hex(x: float, y: float, side: float = SIDES) -> Coord:
-    """世界像素坐标 → 格子。鼠标拾取用。"""
+    """世界像素坐标 → 格子。这是 ``pixel`` 的逆运算，供鼠标拾取使用。"""
     qf = (2.0 / 3.0 * x) / side
     rf = (-1.0 / 3.0 * x + SQRT3 / 3.0 * y) / side
     return axial_round(qf, rf)
 
 
 def corners(cx: float, cy: float, side: float = SIDES) -> list[tuple[float, float]]:
-    """六个顶点，用于绘制。角度从 30° 起，保证尖顶朝上。"""
+    """六个顶点，用于绘制。角度从 0° 起，保证上下边水平。"""
     return [
-        (cx + side * math.cos(math.radians(60 * i + 30)),
-         cy + side * math.sin(math.radians(60 * i + 30)))
+        (cx + side * math.cos(math.radians(60 * i)),
+         cy + side * math.sin(math.radians(60 * i)))
         for i in range(6)
     ]
 

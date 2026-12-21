@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import unittest
-from dataclasses import FrozenInstanceError
 
 from darkforest.core.events import (
     LOG_BAD,
@@ -28,7 +27,7 @@ class TestGameEvent(unittest.TestCase):
 
     def test_frozen(self) -> None:
         ev = GameEvent.log("x")
-        with self.assertRaises(FrozenInstanceError):
+        with self.assertRaises(AttributeError):   # frozen dataclass
             ev.text = "y"  # type: ignore[misc]
 
     def test_format_log_prefix(self) -> None:

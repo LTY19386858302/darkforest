@@ -28,7 +28,10 @@ EXPECTED = [
     "check_elimination", "check_victory",
     "spawn_fractures", "process_fractures", "random_event", "auto_goto",
     "ai_turn", "steward_turn",
-    "snapshot_for",
+    "snapshot_for", "attitude_between", "victory_progress", "buildable", "queue_info",
+    "can_colonize", "choose_research", "choose_civic", "adopt_policy", "unlocked_policies",
+    "policy_info", "fortify_unit", "launch_ark", "use_lightbullet", "use_dualvector",
+    "send_gift", "tile_label", "mood_text",
 ]
 
 
@@ -38,23 +41,15 @@ class TestContract(unittest.TestCase):
             self.assertTrue(hasattr(api, name), f"api 缺少 {name}")
             self.assertIn(name, api.__all__, f"__all__ 缺少 {name}")
 
-    def test_remaining_stubs_raise_with_owner(self) -> None:
-        """④ 和 ⑥ 还没开工，它们必须继续抛带 owner 的 NotImplementedError。"""
+    def test_ai_and_snapshot_are_implemented(self) -> None:
         from darkforest.core.demo import make_demo_game
 
-        g = make_demo_game()
-        c = g.civs[0]
-
-        calls = {
-            "ai_turn": lambda: api.ai_turn(g, c),
-            "steward_turn": lambda: api.steward_turn(g, c),
-            "snapshot_for": lambda: api.snapshot_for(g, 0),
-        }
-        for name, call in calls.items():
-            with self.subTest(name=name):
-                with self.assertRaises(NotImplementedError) as ctx:
-                    call()
-                self.assertIn("docs/01", str(ctx.exception))
+        game = make_demo_game()
+        self.assertIsInstance(api.ai_turn(game, game.civs[1]), list)
+        self.assertIsInstance(api.steward_turn(game, game.civs[1]), list)
+        snapshot = api.snapshot_for(game, 0)
+        self.assertEqual(snapshot["v"], 1)
+        self.assertEqual(api.from_json(snapshot).player().id, 0)
 
     def test_core03_is_implemented(self) -> None:
         """③ 的 26 个函数不能再抛 NotImplementedError，且返回值类型对得上。

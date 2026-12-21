@@ -55,13 +55,23 @@ class TestPixelRoundTrip(unittest.TestCase):
                 self.assertEqual(pixel_to_hex(x + dx, y + dy), (q, r))
 
     def test_pixel_formula(self) -> None:
-        """尖顶六边形：横向排列，纵坐标只由 r 决定。"""
+        """平顶六边形：q 方向每次横向前进 1.5 个边长。"""
         x, y = pixel(1, 0)
-        self.assertAlmostEqual(x, SIDES * math.sqrt(3))
-        self.assertAlmostEqual(y, 0)
-        x, y = pixel(0, 1)
-        self.assertAlmostEqual(x, SIDES * math.sqrt(3) * 0.5)
-        self.assertAlmostEqual(y, SIDES * 1.5)
+        self.assertAlmostEqual(x, SIDES * 1.5)
+        self.assertAlmostEqual(y, SIDES * math.sqrt(3) * 0.5)
+
+    def test_neighbors_share_exactly_one_edge(self) -> None:
+        center = corners(*pixel(2, -1))
+        for q, r in neighbor_list(2, -1):
+            with self.subTest(neighbor=(q, r)):
+                neighbor = corners(*pixel(q, r))
+                shared = sum(
+                    any(math.isclose(x, nx, abs_tol=1e-9)
+                        and math.isclose(y, ny, abs_tol=1e-9)
+                        for nx, ny in neighbor)
+                    for x, y in center
+                )
+                self.assertEqual(shared, 2)
 
 
 class TestMapShape(unittest.TestCase):
@@ -83,23 +93,11 @@ class TestMapShape(unittest.TestCase):
         self.assertEqual(len(pts), 6)
         for x, y in pts:
             self.assertAlmostEqual(math.hypot(x, y), SIDES)
-        top = min(pts, key=lambda point: point[1])
-        self.assertAlmostEqual(top[0], 0.0)
-        self.assertAlmostEqual(top[1], -SIDES)
-
-    def test_six_neighbors_share_edges_without_overlap(self) -> None:
-        """每个邻居都必须与中心格共用两个顶点，也就是共用一条边。"""
-        center = corners(0.0, 0.0)
-        for q, r in neighbor_list(0, 0):
-            with self.subTest(neighbor=(q, r)):
-                x, y = pixel(q, r)
-                self.assertAlmostEqual(math.hypot(x, y), SIDES * math.sqrt(3))
-                neighbor = corners(x, y)
-                shared = [
-                    point for point in center
-                    if any(math.dist(point, other) < 1e-8 for other in neighbor)
-                ]
-                self.assertEqual(len(shared), 2)
+        # 第 5→6 个顶点是上边，第 2→3 个顶点是下边，两条边都必须水平。
+        self.assertAlmostEqual(pts[4][1], pts[5][1])
+        self.assertAlmostEqual(pts[1][1], pts[2][1])
+        self.assertAlmostEqual(pts[4][1], -SIDES * math.sqrt(3) / 2)
+        self.assertAlmostEqual(pts[1][1], SIDES * math.sqrt(3) / 2)
 
 
 if __name__ == "__main__":

@@ -70,26 +70,23 @@ def tick_ceasefire(g: Game, c: Civ) -> None:
             c.ceasefire[key] = left
 
 
-def attitude_of(g: Game, c: Civ) -> float:
-    """这个文明对玩家的态度值。负数 = 想打你，正数 = 还能谈。
-
-    只取决于"性格 + 战争账 + 最近的互动"，不读玩家看不见的隐藏状态，
-    所以 UI 可以放心地把它显示成一条情绪条。
-    """
-    player = g.player()
+def attitude_between(g: Game, c: Civ, other: Civ) -> float:
     base = 0.5 - float(c.aggression) * 0.8
-
-    wars = c.wars.get(str(player.id), 0) if player is not None else 0
-    base -= 0.25 * wars
-
+    base -= 0.25 * c.wars.get(str(other.id), 0)
     base += c.rel_p
-    if player is not None and str(player.id) in c.ceasefire:
-        base += 0.15                        # 刚停火，气还没消但也不会立刻翻脸
-
-    if player is not None and player.id in c.war_with:
+    if str(other.id) in c.ceasefire:
+        base += 0.15
+    if other.id in c.war_with:
         base -= 0.2
-
     return max(-1.0, min(1.0, base))
+
+
+def attitude_of(g: Game, c: Civ) -> float:
+    """这个文明对玩家的态度值。负数 = 想打你，正数 = 还能谈。"""
+    player = g.player()
+    if player is None or player.id == c.id:
+        return 1.0
+    return attitude_between(g, c, player)
 
 
 def mood_text(value: float) -> str:

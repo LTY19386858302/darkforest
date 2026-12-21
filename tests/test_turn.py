@@ -55,10 +55,9 @@ class TestTurnFlow(unittest.TestCase):
         self.assertEqual(self.g.turn, before + 1)
         self.assertTrue(any(ev.kind == EventKind.REFRESH for ev in events))
 
-    def test_unfinished_hooks_are_recorded_not_raised(self) -> None:
-        """③/④ 没实现时应该"记一笔然后跳过"，而不是抛异常。"""
+    def test_all_hooks_are_implemented(self) -> None:
         api.next_turn(self.g)
-        self.assertTrue(skipped_hooks(), "应该记录了被跳过的步骤")
+        self.assertFalse(skipped_hooks(), f"仍有步骤被跳过：{skipped_hooks()}")
 
     def test_game_over_stops_the_clock(self) -> None:
         self.g.over = True

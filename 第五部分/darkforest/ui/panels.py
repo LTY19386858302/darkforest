@@ -13,7 +13,7 @@ from pathlib import Path
 import pygame
 
 from ..core import api
-from ..core.rules import BUILDINGS, PLANET_TYPES, STARS, TECHS, UNIT_TYPES
+from ..core.rules import CIVICS, PLANET_TYPES, POLICIES, STARS, TECHS, UNIT_TYPES
 from ..core.state import Game, Session, Tile, Unit
 from .theme import (
     BORDER,
@@ -23,6 +23,7 @@ from .theme import (
     PANEL_LIGHT,
     RED,
     TEXT,
+    YELLOW,
     Button,
     Fonts,
     draw_button,
@@ -45,6 +46,14 @@ class PanelManager:
         self.text = ""
         self.rename_target: Path | None = None
         self.confirm_delete: Path | None = None
+        self.net_server = "http://127.0.0.1:8787"
+        self.net_room = ""
+        self.net_name = "人类"
+        self.net_status = "输入服务器地址后创建或加入房间。"
+        self.net_focus = "server"
+        self.net_players: list[dict] = []
+        self.net_busy = False
+        self.net_can_start = False
 
     def open(self, name: str, game: Game) -> None:
         self.modal = name
@@ -111,12 +120,20 @@ class PanelManager:
         buttons: list[Button] = []
         player = game.player()
         own = player is not None and unit.civ_id == player.id and not unit.derelict
-        actions = [("移动 M", "unit_move", True, "选择本回合可到达的格子"),
-                   ("攻击 A", "unit_attack", True, "选择敌方单位或地块"),
-                   ("殖民 C", "unit_colonize", True, "由③检查能否殖民"),
-                   ("驻守（待③）", "unit_fortify", False, "合同里还没有驻守接口")]
+        actions = [("移动 M", "unit_move", unit.moves > 0, "选择本回合可到达的格子"),
+                   ("攻击 A", "unit_attack", unit.moves > 0 and (info is None or not info.untargetable),
+                    "选择相邻的敌方单位或地块"),
+                   ("殖民 C", "unit_colonize", api.can_colonize(game, unit),
+                    "殖民船必须停在无主、未毁坏的行星上"),
+                   ("驻守 F", "unit_fortify", unit.moves > 0, "结束本回合并进入驻守状态")]
+        if unit.type == "ark":
+            actions.append(("方舟启航", "unit_launch", True, "抵达星图边缘后获得曲率航行胜利"))
+        elif unit.type == "lightbullet":
+            actions.append(("光粒打击", "unit_lightbullet", unit.moves > 0, "选择已抵达的敌方恒星"))
+        elif unit.type == "dualvector":
+            actions.append(("展开二向箔", "unit_dualvector", unit.moves > 0, "在所在敌方地块展开"))
         for i, (text, action, available, hint) in enumerate(actions):
-            button = Button(pygame.Rect(rect.x + 14, rect.bottom - 190 + i * 40,
+            button = Button(pygame.Rect(rect.x + 14, rect.bottom - 40 * len(actions) - 12 + i * 40,
                                         rect.width - 28, 34), text, action,
                             enabled=own and available, hint=hint)
             draw_button(surface, button, self.fonts.normal)
@@ -157,7 +174,9 @@ class PanelManager:
         else:
             rows.append("建筑：无")
         if tile.queue:
-            rows.append(f"建造中：{tile.queue.key}")
+            queue = api.queue_info(game, tile)
+            if queue:
+                rows.append(f"建造中：{queue['name']}  {queue['progress']}/{queue['turns']}，还需 {queue['left']} 回合")
         for row in rows:
             y = draw_wrapped(surface, self.fonts.small, row,
                              pygame.Rect(rect.x + 14, y, rect.width - 28, 44), DIM, 2) + 2
@@ -172,26 +191,20 @@ class PanelManager:
         surface.blit(self.fonts.normal.render("建造选项（能否建造由③判断）", True, CYAN),
                      (rect.x + 14, y + 8))
         y += 40
-        options: list[tuple[str, str, str, int | None]] = []
-        for key, item in BUILDINGS.items():
-            options.append(("building", key, _field(item, "name", key),
-                            _field(item, "cost", None)))
-        for key, item in UNIT_TYPES.items():
-            options.append(("unit", key, item.name, item.cost))
-        if not BUILDINGS:
-            surface.blit(self.fonts.small.render("建筑数据等待③补充；下列为单位选项。",
-                                                True, DIM), (rect.x + 14, y))
-            y += 24
+        options = api.buildable(game, tile, player)
         column_width = (rect.width - 34) // 2
-        for i, (kind, key, name, cost) in enumerate(options):
+        for i, item in enumerate(options):
+            kind, key = str(item["kind"]), str(item["key"])
+            name, cost = str(item["name"]), int(item["cost"])
             col, row = i % 2, i // 2
             button_rect = pygame.Rect(rect.x + 14 + col * (column_width + 6),
-                                      y + row * 38, column_width, 32)
+                                      y + row * 36, column_width, 31)
             if button_rect.bottom > rect.bottom - 10:
                 continue
-            text = f"{name} {cost if cost is not None else ''}".strip()
-            button = Button(button_rect, text, "build", value=(kind, key),
-                            hint="点击后调用③的 build_with；不合法时会给出原因")
+            text = f"{name} {cost}"
+            enabled = tile.queue is None and player.energy >= cost
+            button = Button(button_rect, text, "build", value=(kind, key), enabled=enabled,
+                            hint=f"{item['turns']} 回合；需要 {cost} 能源")
             draw_button(surface, button, self.fonts.small)
             buttons.append(button)
         return buttons
@@ -208,13 +221,16 @@ class PanelManager:
         height = min(640, surface.get_height() - 60)
         rect = pygame.Rect((surface.get_width() - width) // 2,
                            (surface.get_height() - height) // 2, width, height)
-        titles = {"tech": "科技树", "diplo": "文明外交", "save": "存档管理",
-                  "menu": "游戏菜单", "help": "操作说明", "gameover": "本局结束"}
+        titles = {"tech": "科技树", "civics": "市政与政策", "diplo": "文明外交",
+                  "save": "存档管理", "menu": "游戏菜单", "help": "操作说明",
+                  "gameover": "本局结束", "victory": "胜利进度", "network": "联机大厅"}
         panel_box(surface, rect, titles.get(self.modal, ""), self.fonts.large)
         buttons = [Button(pygame.Rect(rect.right - 48, rect.y + 10, 34, 30), "×", "close_modal")]
         draw_button(surface, buttons[0], self.fonts.normal)
         if self.modal == "tech":
             buttons += self._tech_tree(surface, rect, game)
+        elif self.modal == "civics":
+            buttons += self._civics(surface, rect, game)
         elif self.modal == "diplo":
             buttons += self._diplomacy(surface, rect, game)
         elif self.modal == "save":
@@ -225,10 +241,15 @@ class PanelManager:
             self._help(surface, rect)
         elif self.modal == "gameover":
             self._gameover(surface, rect, game)
+        elif self.modal == "victory":
+            self._victory(surface, rect, game)
+        elif self.modal == "network":
+            buttons += self._network(surface, rect)
         return buttons
 
     def _menu(self, surface, rect: pygame.Rect) -> list[Button]:
         labels = [("继续游戏", "close_modal", None), ("保存游戏", "open_save", None),
+                  ("联机大厅", "open_network", None), ("胜利进度", "open_victory", None),
                   ("操作说明", "open_help", None), ("退出游戏", "quit", None)]
         buttons = []
         for i, (text, action, value) in enumerate(labels):
@@ -242,14 +263,14 @@ class PanelManager:
         text = (
             "【地图】左键点击选择单位或地块；按住左键拖动地图；滚轮缩放。"
             "缩放始终以鼠标为中心，轻微手抖不会被当成拖动。\n\n"
-            "【单位】选中自己的飞船后，可按 M 移动、A 攻击、C 殖民。"
-            "这些操作会调用③的规则函数；规则尚未完成时会明确提示。\n\n"
+            "【单位】M 移动、A 攻击、C 殖民、F 驻守。方舟抵达星图边缘后可启航；"
+            "光粒与二向箔通过单位面板发动。\n\n"
             "【界面】T 科技树，D 外交，L 存档，J 展开/收起日志，H 回到母星，"
-            "Enter 结束回合，Esc 关闭窗口或打开菜单。\n\n"
+            "Enter 结束回合，Esc 关闭窗口或打开菜单。科技树内可切换市政与政策。\n\n"
             "【存档】手动存档可以随时命名。自动存档每 5 回合生成。"
             "存档页支持读取、改名、删除、导入和导出。\n\n"
-            "注意：③的规则数值、④的电脑行动和⑥的联机尚未完成。"
-            "界面不会自行编造这些规则。"
+            "【联机】菜单进入联机大厅。房主开始游戏并统一结算；客人通过快照同步，"
+            "按 Enter 表示本回合已准备。"
         )
         draw_wrapped(surface, self.fonts.normal, text,
                      pygame.Rect(rect.x + 34, rect.y + 70, rect.width - 68, rect.height - 100),
@@ -294,9 +315,16 @@ class PanelManager:
                 status, color = "未解锁", DIM
             name = str(_field(item, "name", key))
             cost = _field(item, "cost", "--")
-            button = Button(node, f"{name}\n{cost} · {status}", "tech_info", value=key)
+            if player and key == player.researching:
+                status = f"研究中 {player.tech_prog.get(key, 0):.0f}/{cost}"
+            button = Button(node, f"{name}\n{cost} · {status}", "tech_research", value=key,
+                            enabled=status == "可研究" or status.startswith("研究中"))
             self._draw_tech_node(surface, button, color)
             buttons.append(button)
+        civic_button = Button(pygame.Rect(rect.right - 210, rect.y + 10, 150, 30),
+                              "市政与政策", "open_civics")
+        draw_button(surface, civic_button, self.fonts.small)
+        buttons.append(civic_button)
         return buttons
 
     def _draw_tech_node(self, surface, button: Button, color) -> None:
@@ -307,6 +335,103 @@ class PanelManager:
         surface.blit(name, name.get_rect(center=(button.rect.centerx, button.rect.y + 22)))
         status = self.fonts.small.render(second, True, color)
         surface.blit(status, status.get_rect(center=(button.rect.centerx, button.rect.bottom - 18)))
+
+    def _civics(self, surface, rect: pygame.Rect, game: Game) -> list[Button]:
+        player = game.player()
+        buttons = [Button(pygame.Rect(rect.right - 180, rect.y + 10, 120, 30),
+                          "返回科技", "open_tech")]
+        draw_button(surface, buttons[0], self.fonts.small)
+        if player is None:
+            return buttons
+        surface.blit(self.fonts.normal.render("市政（文化自动推进）", True, CYAN),
+                     (rect.x + 28, rect.y + 62))
+        for index, civic in enumerate(CIVICS.values()):
+            row = pygame.Rect(rect.x + 24, rect.y + 96 + index * 62, 480, 54)
+            pygame.draw.rect(surface, PANEL_LIGHT, row, border_radius=5)
+            done = civic.id in player.civics_done
+            available = all(req in player.civics_done for req in civic.reqs)
+            status = "已完成" if done else "可推行" if available else "未解锁"
+            if civic.id == player.civic:
+                status += f"  {player.civ_prog.get(civic.id, 0):.0f}/{civic.cost}"
+            surface.blit(self.fonts.normal.render(f"{civic.name} · {civic.cost}", True, TEXT),
+                         (row.x + 12, row.y + 6))
+            surface.blit(self.fonts.small.render(civic.note, True, DIM), (row.x + 12, row.y + 30))
+            button = Button(pygame.Rect(row.right - 92, row.y + 10, 80, 34), status,
+                            "choose_civic", value=civic.id, enabled=available and not done)
+            draw_button(surface, button, self.fonts.small)
+            buttons.append(button)
+        surface.blit(self.fonts.normal.render("政策（同槽自动替换）", True, CYAN),
+                     (rect.x + 536, rect.y + 62))
+        unlocked = set(api.unlocked_policies(player))
+        for index, policy in enumerate(POLICIES.values()):
+            row = pygame.Rect(rect.x + 532, rect.y + 96 + index * 62, rect.width - 556, 54)
+            pygame.draw.rect(surface, PANEL_LIGHT, row, border_radius=5)
+            active = player.policies.get(policy.slot) == policy.id
+            surface.blit(self.fonts.normal.render(policy.name + (" · 已启用" if active else ""),
+                                                True, GREEN if active else TEXT),
+                         (row.x + 12, row.y + 6))
+            surface.blit(self.fonts.small.render(policy.desc, True, DIM), (row.x + 12, row.y + 30))
+            button = Button(pygame.Rect(row.right - 76, row.y + 10, 64, 34),
+                            "已选" if active else "启用", "adopt_policy", value=policy.id,
+                            enabled=policy.id in unlocked and not active)
+            draw_button(surface, button, self.fonts.small)
+            buttons.append(button)
+        return buttons
+
+    def _victory(self, surface, rect: pygame.Rect, game: Game) -> None:
+        player = game.player()
+        progress = api.victory_progress(game, player.id if player else 0)
+        conquest = progress.get("conquest", {})
+        sword = progress.get("swordholder", {})
+        curvature = progress.get("curvature", {})
+        lines = [
+            f"统治胜利：仍有 {conquest.get('left', 0)} 个文明存活。",
+            f"执剑人胜利：天线 {sword.get('antennas', 0)}/{sword.get('need', 0)}；"
+            f"执剑人科技：{'已完成' if sword.get('tech') else '未完成'}。",
+            f"曲率航行胜利：建造星舰方舟并抵达星图边缘；已启航 {curvature.get('launched', 0)} 艘。",
+            "文明延续：保住至少一颗殖民行星，或保留一艘殖民船。",
+        ]
+        draw_wrapped(surface, self.fonts.normal, "\n\n".join(lines),
+                     pygame.Rect(rect.x + 40, rect.y + 90, rect.width - 80, 400), TEXT, 8)
+
+    def _network(self, surface, rect: pygame.Rect) -> list[Button]:
+        buttons: list[Button] = []
+        fields = [("server", "服务器", self.net_server),
+                  ("room", "房间号", self.net_room), ("name", "文明名", self.net_name)]
+        for index, (key, label, value) in enumerate(fields):
+            y = rect.y + 70 + index * 52
+            surface.blit(self.fonts.normal.render(label, True, DIM), (rect.x + 30, y + 8))
+            field_rect = pygame.Rect(rect.x + 120, y, rect.width - 300, 38)
+            pygame.draw.rect(surface, (5, 10, 20), field_rect, border_radius=4)
+            pygame.draw.rect(surface, CYAN if self.net_focus == key else BORDER,
+                             field_rect, 1, border_radius=4)
+            surface.blit(self.fonts.normal.render(value + ("│" if self.net_focus == key else ""),
+                                                True, TEXT), (field_rect.x + 10, y + 7))
+            focus = Button(field_rect, "", "network_focus", value=key)
+            buttons.append(focus)
+        specs = [("测试连接", "network_test"), ("创建房间", "network_create"),
+                 ("加入房间", "network_join"), ("重连", "network_rejoin")]
+        for index, (text, action) in enumerate(specs):
+            button = Button(pygame.Rect(rect.x + 30 + index * 180, rect.y + 238, 164, 38),
+                            text, action, enabled=not self.net_busy)
+            draw_button(surface, button, self.fonts.small)
+            buttons.append(button)
+        start = Button(pygame.Rect(rect.right - 190, rect.y + 238, 150, 38),
+                       "开始游戏", "network_start", enabled=self.net_can_start and not self.net_busy)
+        draw_button(surface, start, self.fonts.small)
+        buttons.append(start)
+        draw_wrapped(surface, self.fonts.normal, self.net_status,
+                     pygame.Rect(rect.x + 30, rect.y + 296, rect.width - 60, 70), YELLOW)
+        surface.blit(self.fonts.normal.render("房间成员", True, CYAN), (rect.x + 30, rect.y + 378))
+        if not self.net_players:
+            surface.blit(self.fonts.small.render("尚未进入房间", True, DIM),
+                         (rect.x + 30, rect.y + 414))
+        for index, player in enumerate(self.net_players[:6]):
+            state = "在线" if player.get("online", True) else "离线"
+            text = f"{player.get('slot')}. {player.get('name')} · {state}"
+            surface.blit(self.fonts.normal.render(text, True, TEXT),
+                         (rect.x + 30, rect.y + 414 + index * 30))
+        return buttons
 
     def _diplomacy(self, surface, rect: pygame.Rect, game: Game) -> list[Button]:
         buttons = []
@@ -345,7 +470,7 @@ class PanelManager:
                              (bar.centerx, bar.bottom + 2), 1)
             specs = [("宣战", "declare_war", not at_war and civ.alive),
                      ("议和", "make_peace", at_war and civ.alive),
-                     ("送礼（待③）", "gift", False)]
+                     ("赠礼 50", "send_gift", civ.alive and player is not None and player.energy >= 50)]
             for j, (text, action, enabled) in enumerate(specs):
                 button = Button(pygame.Rect(row.right - 318 + j * 102, row.y + 10, 96, 34),
                                 text, action, enabled=enabled, value=civ.id)

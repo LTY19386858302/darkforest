@@ -38,7 +38,7 @@ class WorldRenderer:
         self.revision = 0
         self.cache: pygame.Surface | None = None
         self.cache_key: tuple | None = None
-        self.rows: dict[int, list[Tile]] = {}
+        self.columns: dict[int, list[Tile]] = {}
         self._index_tiles()
 
     def set_game(self, game: Game) -> None:
@@ -52,12 +52,12 @@ class WorldRenderer:
         self.cache_key = None
 
     def _index_tiles(self) -> None:
-        """尖顶六边形按 r 分成横行，查找可见格子时只需检查可见横行。"""
-        self.rows = {}
+        """平顶六边形按 q 分成纵列，查找可见格子时只需检查可见纵列。"""
+        self.columns = {}
         for tile in self.game.tiles.values():
-            self.rows.setdefault(tile.r, []).append(tile)
-        for tiles in self.rows.values():
-            tiles.sort(key=lambda t: t.q)
+            self.columns.setdefault(tile.q, []).append(tile)
+        for tiles in self.columns.values():
+            tiles.sort(key=lambda t: t.r)
 
     def draw(self, surface: pygame.Surface, camera: Camera, session: Session,
              reachable: set[tuple[int, int]] | None = None,
@@ -86,13 +86,13 @@ class WorldRenderer:
 
     def _visible_tiles(self, surface: pygame.Surface, camera: Camera):
         width, height = surface.get_size()
-        _, top = camera.screen_to_world(0, 0, (width, height))
-        _, bottom = camera.screen_to_world(width, height, (width, height))
-        r0 = math.floor(top / (1.5 * SIDES)) - 2
-        r1 = math.ceil(bottom / (1.5 * SIDES)) + 2
+        left, _ = camera.screen_to_world(0, 0, (width, height))
+        right, _ = camera.screen_to_world(width, height, (width, height))
+        q0 = math.floor(left / (1.5 * SIDES)) - 2
+        q1 = math.ceil(right / (1.5 * SIDES)) + 2
         margin = SIDES * camera.zoom * 2
-        for r in range(r0, r1 + 1):
-            for tile in self.rows.get(r, []):
+        for q in range(q0, q1 + 1):
+            for tile in self.columns.get(q, []):
                 wx, wy = pixel(tile.q, tile.r)
                 sx, sy = camera.world_to_screen(wx, wy, (width, height))
                 if -margin <= sx <= width + margin and -margin <= sy <= height + margin:
